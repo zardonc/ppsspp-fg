@@ -1,6 +1,6 @@
 # PPSSPP Android LSFG 帧生成实施规划
 
-2026-12-03 确认方案。交付范围为 Android Vulkan 的关闭、固定 ×2、固定 ×3 和 Adaptive。首轮验证建议使用 Android 11+、arm64-v8a、SDR、内置单屏和 FIFO 呈现。设备与 ABI 支持范围随实测扩展。
+2026-12-03 确认方案。本次 LSFG 开发与真机验收仅覆盖使用 Adreno GPU 的 Android Vulkan 设备，包含关闭、固定 ×2、固定 ×3 和 Adaptive。首轮验证建议使用 Android 11+、arm64-v8a、SDR、内置单屏和 FIFO 呈现。对外列出的支持范围以实测通过的 Adreno 型号、驱动版本和显示模式为准。
 
 ## 源码基线
 
@@ -14,7 +14,7 @@
 
 | 范围 | 建议改动与复用 |
 | --- | --- |
-| Android 入口和生命周期 | `android/jni/app-android.cpp` 已创建 `VulkanGraphicsContext` 并调用 `InitSurface(WINDOWSYSTEM_ANDROID, ...)`。在此接入 Android 专属工厂。用 `Common/GPU/Vulkan/VulkanGraphicsContext.cpp` 的 surface 初始化、缩放和释放边界安装及清理 presenter，优先通过既有 `SetPresentation()` 接入。参考 `libretro/LibretroVulkanContext.cpp` 的安装顺序。普通 Android Vulkan 启动路径必须能独立工作。 |
+| Android 入口和生命周期 | `android/jni/app-android.cpp` 已创建 `VulkanGraphicsContext` 并调用 `InitSurface(WINDOWSYSTEM_ANDROID, ...)`。在此接入 Android 专属工厂。用 `Common/GPU/Vulkan/VulkanGraphicsContext.cpp` 的 surface 初始化、缩放和释放边界安装及清理 presenter，优先通过既有 `SetPresentation()` 接入。参考 `libretro/LibretroVulkanContext.cpp` 的安装顺序。仅在实际选用 Adreno 且通过 Vulkan 能力检查时允许安装 LSFG presenter。其他 GPU 继续使用原有呈现路径。 |
 | Vulkan 呈现 | 复用 `VulkanPresentation`、`VulkanFrameData.cpp` 的 acquire/present 分派和 `VulkanRenderManager.cpp` 的后缓冲重建。新增 presenter 管理虚拟渲染图像和 Android 真实 swapchain 的衔接，并明确谁拥有图像、队列及同步对象。优先保留上游 WSI 创建与恢复逻辑。若实验证实接口缺少每帧元数据或资源重建信号，只添加有默认行为的窄扩展。 |
 | LSFG 计算 | 选择性移植 NX 的本地 context、PE reader、shader registry、compute graph 和所需 Vulkan 公共代码，保留来源和许可证。用 PPSSPP 已有 device/queue，审核 NX 的 loader、Switch 路径、NVK 专用 shader 和同步假设。将移植代码单独放置，通过 CMake 的 Android/Vulkan 条件接线。`android/jni/Android.mk` 仅在计划支持同一功能的旧 NDK 构建时增加对应接线，并验证默认旧构建。 |
 | 原始帧识别 | 从 `Core/HLE/sceDisplay.cpp` 的展示/flip 语义和 `UI/NativeApp.cpp` 的最终合成边界追踪元数据。先用帧序号与追踪数据验证信号和实际游戏图像的对应关系，覆盖 30 FPS 游戏在 60 Hz PSP 显示节奏下的重复帧，以及跳帧、暂停、快进和读档。首轮建议使用游戏中的最终合成图像，记录叠加层伪影，出现不可接受的 UI 伪影再评估游戏图像与应用叠加层分离。 |
@@ -36,19 +36,19 @@
 ## DLL 和设备前提
 
 - 用户自行提供合法取得且与固定 registry 匹配的 `Lossless.dll`。Android 路径将其作为 PE 数据读取并提取 GPU 模块，全程无需执行 Windows PE 或调用 Windows 导出，PE 的 CPU 架构不直接决定着色器能否使用。兼容性取决于 DLL 构建与资源布局、着色器模块、描述符及常量接口、精度变体和目标 GPU。NX registry 使用固定资源偏移，因此以已验证的文件哈希和模块接口建立兼容清单，首轮先验证一版。[NX registry][nx-registry]
-- 导入前检查文件大小、PE 范围与偏移、资源编号、SPIR-V 结构和预期接口。验证模块要求的 Vulkan feature 实际在 device 创建时启用，包括所选变体的 FP16、storage image 格式及读写能力、timeline semaphore 等。另查 WSI、图像格式、队列和同步能力。分别在 Adreno、Mali 上用 Vulkan validation 和基准图像做验证。若存在 FP32 变体，单独检验其手机性能预算。
+- 导入前检查文件大小、PE 范围与偏移、资源编号、SPIR-V 结构和预期接口。验证模块要求的 Vulkan feature 实际在 device 创建时启用，包括所选变体的 FP16、storage image 格式及读写能力、timeline semaphore 等。另查 WSI、图像格式、队列和同步能力。在手头的 Adreno 真机上用 Vulkan validation 和基准图像做验证，记录 GPU 型号和驱动版本。若存在 FP32 变体，单独检验其手机性能预算。
 - 源码许可证、依赖来源和用户 DLL/提取 shader 的使用与分发权限分别核对。建议交付包只含项目代码及合规的后端代码，DLL 与提取的商业模块停留在用户本地。发布前确认适用条款。具体 DLL 版本/哈希、任何替换 shader 的来源及许可、Adaptive 所需时间控制的可用性均待确认。[NX 后端许可][nx-license]
 
 - 桌面 lsfg-vk 重写版使用 Steam 专用分支和 `lsfg-vk.dll`，其源码许可也与 NX 内嵌版不同。实施以固定的 NX 内嵌版本为复用对象。[桌面安装文档][desktop-install]、[桌面版许可证][desktop-license]
 
 ## 实施顺序
 
-1. **拆除最大不确定性。** 用真实用户 DLL 和 arm64 Android 小型 Vulkan 验证程序，仅复用资源解析和同 device 计算，确认一组双帧能产生正确图像。一起验证 1、2 个输出及若干分数相位，记录 DLL 版本/哈希、GPU/驱动、实际启用的 feature 和失败条件。任意相位暂不可证实时，×2 和具备证据的 ×3 可独立推进，Adaptive 保持实验状态。
+1. **拆除最大不确定性。** 在 Adreno 真机上用真实用户 DLL 和 arm64 Android 小型 Vulkan 验证程序，仅复用资源解析和同 device 计算，确认一组双帧能产生正确图像。一起验证 1、2 个输出及若干分数相位，记录 DLL 版本/哈希、GPU/驱动、实际启用的 feature 和失败条件。任意相位暂不可证实时，×2 和具备证据的 ×3 可独立推进，Adaptive 保持实验状态。
 2. **接入普通呈现和恢复。** 先经 presenter 原样显示单帧，验证有界缓冲、旋转、切后台、变更显示模式、swapchain 重建和安全回退，保留关闭功能时的普通 presenter 行为。加入可回放的帧序列与恢复测试。
 3. **接入 ×2 和设置。** 先实现 30→60，再验证 60→120。用纹理/测试场景标记真实帧及生成帧，验证呈现顺序及故障后切回普通路径，然后接入 DLL 导入和配置。真实帧间隔异常时清历史，直至收集到新的一对有效帧。
 4. **加入 ×3。** 同一适配层扩为两张输出，对 30→90 比较 OFF、×2、×3 的设备 GPU 开销、呈现间隔和队列深度。测试缺少 90 Hz 与省电模式压制高刷的情况。
 5. **加入 Adaptive。** 通过合成时间序列单测分数相位、限队列、抖动、欠载、过期与重置。在真机对照 SurfaceFlinger/Perfetto 呈现时间、应用原始/生成/丢弃帧统计和画面质量。明确可接受的延迟、抖动和热稳态指标后才标记通过。
-6. **集成验证与上游同步演练。** 使用 Android Vulkan 真机覆盖两类 GPU、60/90/120/144 Hz 实际可用组合、低刷限速、初始化失败、坏 DLL、重复导入、读档、暂停、叠加 UI、旋转及重启。记录 p95/p99 呈现间隔、源帧率、额外输入延迟、GPU 时间及持续运行后的功耗及热降频现象。按仓库文档运行 C++ 单测与 `python test.py -g --graphics=software`，有渲染相关改动时补 frametests，并做非 Android 构建烟测。功能提交按导入、计算、呈现、设置和模式拆分，将借入代码和本地修补分开，演练一次从原版 `master` 更新后重放与回归。
+6. **集成验证与上游同步演练。** 使用 Adreno 真机覆盖 60/90/120/144 Hz 中实际可用的组合、低刷限速、初始化失败、坏 DLL、重复导入、读档、暂停、叠加 UI、旋转及重启。记录 p95/p99 呈现间隔、源帧率、额外输入延迟、GPU 时间及持续运行后的功耗及热降频现象。按仓库文档运行 C++ 单测与 `python test.py -g --graphics=software`，有渲染相关改动时补 frametests，并做非 Android 构建烟测。功能提交按导入、计算、呈现、设置和模式拆分，将借入代码和本地修补分开，演练一次从原版 `master` 更新后重放与回归。
 
 ## 已确认的设计决策
 
@@ -56,7 +56,7 @@
 - Adaptive 以官方 AFG 的目标输出帧率和动态分数倍率为验收口径，由 Android 适配层负责实际呈现节奏。×2、×3 与 Adaptive 分别进行真机验收。分数时间位置通过验证前，Adaptive 保持实验状态，固定倍率可独立推进。
 ## 待验证事项
 
-兼容 DLL 的版本与哈希、着色器分数时间控制、Adreno 和 Mali 的驱动表现，以及实际呈现间隔与延迟待真机验证。根据前两阶段的数据确定公开支持的设备与 ABI、目标 FPS 的选择方式、是否分离 HUD，以及发布阈值。
+兼容 DLL 的版本与哈希、着色器分数时间控制、Adreno 的驱动表现，以及实际呈现间隔与延迟待真机验证。根据前两阶段的数据确定公开支持的 Adreno 型号、驱动版本与 ABI、目标 FPS 的选择方式、是否分离 HUD，以及发布阈值。
 
 [upstream]: https://github.com/hrydgard/ppsspp/commit/22ceb12c0afa96a801a48feb4f9f69bcbb986d19
 [presentation]: https://github.com/hrydgard/ppsspp/blob/22ceb12c0afa96a801a48feb4f9f69bcbb986d19/Common/GPU/Vulkan/VulkanPresentation.h
