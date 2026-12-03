@@ -9,11 +9,13 @@
 1. 安装 `ppsspp-arm64-lsfg-probe.apk`。包名为 `org.ppsspp.ppsspp.fgtest`，
    可与正式 PPSSPP 并存。需要 Android 11+、arm64-v8a；计算要求 Adreno 和 Vulkan 1.2。
 2. 打开桌面上的 **PPSSPP Frame Gen Test**。
-3. 用 **Select Lossless.dll** 选择自行取得的 DLL。建议先用规划中的 3.2.2 样本。
+3. 用 **Select Lossless.dll** 选择自行取得的 DLL。首版仅接受规划中 3.2.2 样本的
+   已验证 FP32 shader 指纹；相同 shader 集合可以出现在其他 DLL 构建中。
    不必把 DLL 放到特定目录；文档选择器会将文件复制到应用私有存储。
    大小上限为 32 MiB，校验失败保留此前有效文件。
 4. 分别运行 **Run ×2 test** 和 **Run ×3 test**。每次运行先做同图像双帧检查，
-   再计算横向移动方块的双帧。×3 请求两个输出，不能把它当作游戏 90 FPS 验收。
+   再计算横向移动方块的双帧。每个 context 先填充三帧历史，再读取目标双帧的结果。
+   ×3 请求两个输出，不能把它当作游戏 90 FPS 验收。
 5. 每次测试后立即 **Export report and images**，保存不同 ZIP，避免下一次运行覆盖结果。
    ZIP 包含设备、驱动、DLL SHA-256、计算结果和 PNG。请提供 ZIP，并说明是否闪退、
    卡住、旋转后异常或返回桌面后不能继续。
@@ -32,7 +34,7 @@
 
 ```powershell
 ./gradlew.bat :android:assembleNormalOptimized -PlsfgProbe `
-  -PANDROID_VERSION_CODE=100 -PANDROID_VERSION_NAME=arm64-lsfg-probe-1
+  -PANDROID_VERSION_CODE=101 -PANDROID_VERSION_NAME=arm64-lsfg-probe-2
 ```
 
 输出：`android/build/outputs/apk/normal/optimized/android-normal-optimized.apk`。
@@ -43,7 +45,9 @@
 
 - 基线为上游 `22ceb12c0afa96a801a48feb4f9f69bcbb986d19`，保留原规划提交。
 - DLL 3.2.2 的 SHA-256 与规划一致，300 个资源可提取，FP32 registry 结构匹配。
-  离线 SPIR-V 检查通过，不能替代 Adreno 执行结果。
+  离线 SPIR-V 检查通过，不能替代 Adreno 执行结果。导入额外核对每个所需 shader
+  的 SHA-256，阻止只有合法头部、缺失函数或接口变化的文件替换旧 DLL。
+  已对照 registry 检查 45 个 shader 的描述符 binding 和 set，未发现布局不匹配。
 - DLL 提取公开接口的自检覆盖单 RCDATA 合法 PE、越界资源、截断文件、无效偏移、
   缺少 shader 和零长度指令；先观察到原解析器失败，再完成修补。
 - ARM64 APK 已编译；C++ 全套 114 项通过。
@@ -53,3 +57,10 @@
   `GestureBackNavigation` 错误仍存在。
 - 暂无设备，未做安装、GPU 运算、画面或生命周期真机测试。未运行 frametests；
   本轮没有改变模拟器渲染／呈现逻辑或序列化状态。
+
+## 提交后审查
+
+规范轴未发现硬性规范问题；额外发现三项运行／规划风险。规划轴发现四项风险。
+重复项包括首次源图像布局、帧历史未初始化和导入校验不足；另有关闭／重开测试页
+可能并发访问私有文件的问题。已补首次 `UNDEFINED → GENERAL`、三帧历史填充、
+已验证 shader 指纹限制，以及进程级单一执行队列和状态。审查后的修补仍需真机验证。

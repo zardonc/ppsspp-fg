@@ -1,7 +1,7 @@
 file(GLOB_RECURSE LSFG_SOURCES CONFIGURE_DEPENDS
 	lsfg-vk-backend/src/*.cpp
 	lsfg-vk-common/src/*.cpp)
-add_library(lsfg_backend STATIC ${LSFG_SOURCES})
+add_library(lsfg_backend STATIC ${LSFG_SOURCES} ../../Common/Crypto/sha256.cpp)
 target_compile_features(lsfg_backend PUBLIC cxx_std_20)
 target_include_directories(lsfg_backend PUBLIC
 	lsfg-vk-backend/include lsfg-vk-backend/src lsfg-vk-common/include)

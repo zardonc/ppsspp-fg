@@ -58,7 +58,7 @@ public class LsfgTestActivity extends ComponentActivity {
 		int padding = (int) (16 * getResources().getDisplayMetrics().density);
 		layout.setPadding(padding, padding, padding, padding);
 		TextView instructions = new TextView(this);
-		instructions.setText("ARM64 LSFG compatibility test\nSelect your Lossless.dll, then run ×2 or ×3. This tests GPU computation; game frame generation is not enabled. Export the report and images after testing.");
+		instructions.setText("ARM64 LSFG compatibility test\nThis first probe accepts the offline-verified Lossless Scaling 3.2.2 FP32 shader set. Select Lossless.dll, then run ×2 or ×3. This tests GPU computation; game frame generation is not enabled. Export the report and images after testing.");
 		layout.addView(instructions);
 		if (Build.VERSION.SDK_INT < 30 || !java.util.Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a")) {
 			instructions.append("\nRequires Android 11+ and arm64-v8a.");
@@ -118,9 +118,10 @@ public class LsfgTestActivity extends ComponentActivity {
 
 	@android.annotation.TargetApi(30)
 	public static class TestModel extends AndroidViewModel {
-		final MutableLiveData<String> status = new MutableLiveData<>("Ready. Select a DLL to validate its resources.");
-		final AtomicBoolean busy = new AtomicBoolean();
-		private final ExecutorService worker = Executors.newSingleThreadExecutor();
+		// One worker per test process also survives finishing and reopening the activity.
+		static final MutableLiveData<String> status = new MutableLiveData<>("Ready. Select a DLL to validate its resources.");
+		static final AtomicBoolean busy = new AtomicBoolean();
+		private static final ExecutorService worker = Executors.newSingleThreadExecutor();
 
 		public TestModel(Application application) {
 			super(application);
@@ -230,8 +231,6 @@ public class LsfgTestActivity extends ComponentActivity {
 			return result.toString();
 		}
 
-		@Override
-		protected void onCleared() { worker.shutdown(); }
 		private interface Task { String run() throws Exception; }
 	}
 }

@@ -188,32 +188,41 @@ std::string Run(const std::string &dll, const std::string &directory, int output
 	for (int pair = 0; pair < 2; ++pair) {
 		auto &context = backend.openLocalContext(WIDTH, HEIGHT, false, 2.0f, true, outputs);
 		vk::Buffer source0(vulkan, previous.data(), previous.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-		const auto &second = pair ? next : previous;
-		vk::Buffer source1(vulkan, second.data(), second.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
 		vk::Buffer readback(vulkan, result.data(), result.size(), VK_BUFFER_USAGE_TRANSFER_DST_BIT);
-		vk::CommandBuffer commands(vulkan);
-		commands.begin(vulkan);
-		const std::array before{Barrier(backend.sourceImage(context, 0), VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT),
-			Barrier(backend.sourceImage(context, 1), VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT)};
-		vkCmdPipelineBarrier(commands.handle(), VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-			0, 0, nullptr, 0, nullptr, before.size(), before.data());
 		VkBufferImageCopy copy{};
 		copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
 		copy.imageExtent = {WIDTH, HEIGHT, 1};
-		vkCmdCopyBufferToImage(commands.handle(), source0.handle(), backend.sourceImage(context, 0), VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
-		vkCmdCopyBufferToImage(commands.handle(), source1.handle(), backend.sourceImage(context, 1), VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
-		const std::array after{Barrier(backend.sourceImage(context, 0), VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT),
-			Barrier(backend.sourceImage(context, 1), VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT)};
-		vkCmdPipelineBarrier(commands.handle(), VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-			0, 0, nullptr, 0, nullptr, after.size(), after.data());
-		backend.recordFrame(context, commands);
-		commands.end(vulkan);
-		vk::Fence fence(vulkan);
-		commands.submit(vulkan, {}, VK_NULL_HANDLE, 0, {}, VK_NULL_HANDLE, 0, fence.handle());
-		if (!fence.wait(vulkan, 10000000000ULL)) {
-			// Keep submitted resources alive until the queue has stopped using them.
-			vkDeviceWaitIdle(owner.device);
-			throw std::runtime_error("Compute fence timed out after 10 seconds");
+		// Alpha/Beta use three temporal slots; seed all of them before evaluating the pair.
+		for (int frame = 0; frame < 4; ++frame) {
+			const auto &second = pair && frame == 3 ? next : previous;
+			vk::Buffer source1(vulkan, second.data(), second.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+			vk::CommandBuffer commands(vulkan);
+			commands.begin(vulkan);
+			std::array before{Barrier(backend.sourceImage(context, 0), VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT),
+				Barrier(backend.sourceImage(context, 1), VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT)};
+			if (!frame) {
+				for (auto &barrier : before) {
+					barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+					barrier.srcAccessMask = 0;
+				}
+			}
+			vkCmdPipelineBarrier(commands.handle(), VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+				0, 0, nullptr, 0, nullptr, before.size(), before.data());
+			vkCmdCopyBufferToImage(commands.handle(), source0.handle(), backend.sourceImage(context, 0), VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
+			vkCmdCopyBufferToImage(commands.handle(), source1.handle(), backend.sourceImage(context, 1), VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
+			const std::array after{Barrier(backend.sourceImage(context, 0), VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT),
+				Barrier(backend.sourceImage(context, 1), VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT)};
+			vkCmdPipelineBarrier(commands.handle(), VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+				0, 0, nullptr, 0, nullptr, after.size(), after.data());
+			backend.recordFrame(context, commands);
+			commands.end(vulkan);
+			vk::Fence fence(vulkan);
+			commands.submit(vulkan, {}, VK_NULL_HANDLE, 0, {}, VK_NULL_HANDLE, 0, fence.handle());
+			if (!fence.wait(vulkan, 10000000000ULL)) {
+				// Keep submitted resources alive until the queue has stopped using them.
+				vkDeviceWaitIdle(owner.device);
+				throw std::runtime_error("Compute fence timed out after 10 seconds");
+			}
 		}
 		std::vector<uint8_t> firstOutput;
 		for (int output = 0; output < outputs; ++output) {
@@ -232,8 +241,17 @@ std::string Run(const std::string &dll, const std::string &directory, int output
 			download.submit(vulkan);
 			readback.read(vulkan, result.data(), result.size());
 			Save(directory + "/" + (pair ? "motion-" : "identity-") + std::to_string(output) + ".rgba", result);
-			if (pair && output && result == firstOutput) {
-				throw std::runtime_error("The two generated motion images are identical; ×3 check failed");
+			if (pair && output) {
+				bool different = false;
+				for (size_t i = 0; i < result.size(); ++i) {
+					if (i % 4 != 3 && result[i] != firstOutput[i]) {
+						different = true;
+						break;
+					}
+				}
+				if (!different) {
+					throw std::runtime_error("The two generated motion images are identical; ×3 check failed");
+				}
 			}
 			firstOutput = result;
 			if (!pair) {
@@ -262,7 +280,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ppsspp_ppsspp_LsfgTestActivity_val
 	try {
 		auto resources = lsfgvk::backend::extractResourcesFromDLL(String(env, path));
 		lsfgvk::backend::validateShaderResources(resources, false);
-		return env->NewStringUTF(("FP32 resource structure valid: " + std::to_string(resources.size()) + " resources").c_str());
+		return env->NewStringUTF(("Verified 3.2.2 FP32 shader set: " + std::to_string(resources.size()) + " resources").c_str());
 	} catch (const std::exception &e) {
 		env->ThrowNew(env->FindClass("java/io/IOException"), e.what());
 		return nullptr;

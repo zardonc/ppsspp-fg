@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 
 #include "dll_reader.hpp"
+#include "verified_shaders.hpp"
+#include "Common/Crypto/sha256.h"
 #include "lsfg-vk-common/helpers/errors.hpp"
 
 #include <ios>
@@ -290,5 +292,32 @@ void backend::validateShaderResources(
         validate(base + shader);
         if (shader != 256)
             validate(base + shader + 23);
+    }
+
+    // shortcut: require offline-verified shader bytes until runtime SPIR-V validation and interface reflection are available.
+    if (fp16) {
+        throw ls::error("Only the verified 3.2.2 FP32 shaders are accepted by this probe");
+    }
+    size_t fingerprint = 0;
+    for (uint32_t id = 354; id <= 399; ++id) {
+        if (id == 377) {
+            continue;
+        }
+        const auto& shader = resources.at(id);
+        sha256_context context;
+        uint8_t digest[32];
+        sha256_starts(&context);
+        sha256_update(&context, shader.data(), static_cast<uint32_t>(shader.size()));
+        sha256_finish(&context, digest);
+        std::string hash;
+        constexpr char hex[] = "0123456789abcdef";
+        for (uint8_t byte : digest) {
+            hash += hex[byte >> 4];
+            hash += hex[byte & 15];
+        }
+        if (hash != kVerifiedFp32ShaderSHA256.at(fingerprint++)) {
+            throw ls::error("Unverified shader resource " + std::to_string(id) +
+                "; this probe requires the offline-verified 3.2.2 FP32 shader set");
+        }
     }
 }

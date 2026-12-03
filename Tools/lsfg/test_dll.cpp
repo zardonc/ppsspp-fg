@@ -25,7 +25,7 @@ static void Require(bool ok, const char *message) {
 
 int main(int argc, char **argv) {
 	try {
-		Require(argc == 2, "Pass a temporary fixture path");
+		Require(argc == 2 || argc == 3, "Pass a temporary fixture path and optionally the verified DLL");
 		std::vector<uint8_t> bytes(512);
 		auto put = [&](size_t offset, uint32_t value, size_t count = 4) {
 			std::memcpy(bytes.data() + offset, &value, count);
@@ -70,7 +70,11 @@ int main(int argc, char **argv) {
 		std::unordered_map<uint32_t, std::vector<uint8_t>> registry;
 		for (uint32_t id = 354; id <= 376; ++id) { registry.emplace(id, shader); }
 		for (uint32_t id = 378; id <= 399; ++id) { registry.emplace(id, shader); }
-		lsfgvk::backend::validateShaderResources(registry, false);
+		bool incompleteModule = false;
+		try {
+			lsfgvk::backend::validateShaderResources(registry, false);
+		} catch (const std::exception &) { incompleteModule = true; }
+		Require(incompleteModule, "Entry-point declarations without executable functions must be rejected");
 		bool invalidShader = false;
 		registry.at(354)[22] = 0;
 		try {
@@ -104,6 +108,16 @@ int main(int argc, char **argv) {
 		reject();
 		bytes.resize(63);
 		reject();
+		if (argc == 3) {
+			auto verified = lsfgvk::backend::extractResourcesFromDLL(argv[2]);
+			lsfgvk::backend::validateShaderResources(verified, false);
+			verified.at(354)[8] ^= 1;  // Change the generator ID without breaking SPIR-V framing.
+			bool changedModule = false;
+			try {
+				lsfgvk::backend::validateShaderResources(verified, false);
+			} catch (const std::exception &) { changedModule = true; }
+			Require(changedModule, "Changed shader bytes must not replace the verified set");
+		}
 		std::cout << "DLL extraction self-check passed\n";
 		return 0;
 	} catch (const std::exception &e) {
