@@ -35,15 +35,21 @@
 
 ## DLL 和设备前提
 
-- 用户自行提供合法取得且与固定 registry 匹配的 `Lossless.dll`。Android 路径将其作为 PE 数据读取并提取 GPU 模块，全程无需执行 Windows PE 或调用 Windows 导出，PE 的 CPU 架构不直接决定着色器能否使用。兼容性取决于 DLL 构建与资源布局、着色器模块、描述符及常量接口、精度变体和目标 GPU。NX registry 使用固定资源偏移，因此以已验证的文件哈希和模块接口建立兼容清单，首轮先验证一版。[NX registry][nx-registry]
+- 用户自行提供合法取得且与固定 registry 匹配的 `Lossless.dll`。Android 路径将其作为 PE 数据读取并提取 GPU 模块，全程无需执行 Windows PE 或调用 Windows 导出，PE 的 CPU 架构不直接决定着色器能否使用。兼容性取决于 DLL 构建与资源布局、着色器模块、描述符及常量接口、精度变体和目标 GPU。NX registry 使用固定资源编号和偏移。其他应用未在界面标注版本限制，无法据此确认其接受哪些 DLL 构建。不同构建若保留所需资源和着色器接口，可以复用同一适配代码。建议按所需 PE 资源、SPIR-V 接口和所选模式的运行结果判定兼容性，用版本和哈希追踪已验证样本。遇到资源或接口不匹配时说明原因并回退至普通 Vulkan。[NX registry][nx-registry]
 - 导入前检查文件大小、PE 范围与偏移、资源编号、SPIR-V 结构和预期接口。验证模块要求的 Vulkan feature 实际在 device 创建时启用，包括所选变体的 FP16、storage image 格式及读写能力、timeline semaphore 等。另查 WSI、图像格式、队列和同步能力。在手头的 Adreno 真机上用 Vulkan validation 和基准图像做验证，记录 GPU 型号和驱动版本。若存在 FP32 变体，单独检验其手机性能预算。
-- 源码许可证、依赖来源和用户 DLL/提取 shader 的使用与分发权限分别核对。建议交付包只含项目代码及合规的后端代码，DLL 与提取的商业模块停留在用户本地。发布前确认适用条款。具体 DLL 版本/哈希、任何替换 shader 的来源及许可、Adaptive 所需时间控制的可用性均待确认。[NX 后端许可][nx-license]
+- 源码许可证、依赖来源和用户 DLL/提取 shader 的使用与分发权限分别核对。建议交付包只含项目代码及合规的后端代码，DLL 与提取的商业模块停留在用户本地。发布前确认适用条款。已验证兼容的 DLL 构建、任何替换 shader 的来源及许可、Adaptive 所需时间控制的可用性均待确认。[NX 后端许可][nx-license]
 
 - 桌面 lsfg-vk 重写版使用 Steam 专用分支和 `lsfg-vk.dll`，其源码许可也与 NX 内嵌版不同。实施以固定的 NX 内嵌版本为复用对象。[桌面安装文档][desktop-install]、[桌面版许可证][desktop-license]
 
+### 首轮测试样本
+
+- 本机 Steam 安装路径为 `D:\Program Files (x86)\Steam\steamapps\common\Lossless Scaling\Lossless.dll`。
+- 文件版本和产品版本均为 `3.2.2.0`（应用版本 3.2.2）。文件大小为 7,521,280 字节，SHA-256 为 `626B196D799606CD4250B7B29E04228692AB70CF56A5D1BBB56D748C8219F0EB`。
+- 已读取文件元数据并计算哈希。NX 资源映射、Adreno 上的计算结果，以及 ×2、×3 和 Adaptive 的兼容性均待验证。
+
 ## 实施顺序
 
-1. **拆除最大不确定性。** 在 Adreno 真机上用真实用户 DLL 和 arm64 Android 小型 Vulkan 验证程序，仅复用资源解析和同 device 计算，确认一组双帧能产生正确图像。一起验证 1、2 个输出及若干分数相位，记录 DLL 版本/哈希、GPU/驱动、实际启用的 feature 和失败条件。任意相位暂不可证实时，×2 和具备证据的 ×3 可独立推进，Adaptive 保持实验状态。
+1. **拆除最大不确定性。** 在 Adreno 真机上用上述 3.2.2 样本和 arm64 Android 小型 Vulkan 验证程序，仅复用资源解析和同 device 计算，确认一组双帧能产生正确图像。一起验证 1、2 个输出及若干分数相位，记录 DLL 版本/哈希、GPU/驱动、实际启用的 feature 和失败条件。任意相位暂不可证实时，×2 和具备证据的 ×3 可独立推进，Adaptive 保持实验状态。
 2. **接入普通呈现和恢复。** 先经 presenter 原样显示单帧，验证有界缓冲、旋转、切后台、变更显示模式、swapchain 重建和安全回退，保留关闭功能时的普通 presenter 行为。加入可回放的帧序列与恢复测试。
 3. **接入 ×2 和设置。** 先实现 30→60，再验证 60→120。用纹理/测试场景标记真实帧及生成帧，验证呈现顺序及故障后切回普通路径，然后接入 DLL 导入和配置。真实帧间隔异常时清历史，直至收集到新的一对有效帧。
 4. **加入 ×3。** 同一适配层扩为两张输出，对 30→90 比较 OFF、×2、×3 的设备 GPU 开销、呈现间隔和队列深度。测试缺少 90 Hz 与省电模式压制高刷的情况。
@@ -56,7 +62,7 @@
 - Adaptive 以官方 AFG 的目标输出帧率和动态分数倍率为验收口径，由 Android 适配层负责实际呈现节奏。×2、×3 与 Adaptive 分别进行真机验收。分数时间位置通过验证前，Adaptive 保持实验状态，固定倍率可独立推进。
 ## 待验证事项
 
-兼容 DLL 的版本与哈希、着色器分数时间控制、Adreno 的驱动表现，以及实际呈现间隔与延迟待真机验证。根据前两阶段的数据确定公开支持的 Adreno 型号、驱动版本与 ABI、目标 FPS 的选择方式、是否分离 HUD，以及发布阈值。
+3.2.2 样本的资源兼容性、着色器分数时间控制、Adreno 的驱动表现，以及实际呈现间隔与延迟待真机验证。根据前两阶段的数据确定公开支持的 Adreno 型号、驱动版本与 ABI、目标 FPS 的选择方式、是否分离 HUD，以及发布阈值。
 
 [upstream]: https://github.com/hrydgard/ppsspp/commit/22ceb12c0afa96a801a48feb4f9f69bcbb986d19
 [presentation]: https://github.com/hrydgard/ppsspp/blob/22ceb12c0afa96a801a48feb4f9f69bcbb986d19/Common/GPU/Vulkan/VulkanPresentation.h
