@@ -16,4 +16,7 @@ namespace lsfgvk::backend {
     std::unordered_map<uint32_t, std::vector<uint8_t>> extractResourcesFromDLL(
         const std::filesystem::path& dll);
 
+    void validateShaderResources(
+        const std::unordered_map<uint32_t, std::vector<uint8_t>>& resources, bool fp16);
+
 }

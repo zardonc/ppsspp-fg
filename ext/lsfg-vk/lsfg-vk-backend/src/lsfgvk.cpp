@@ -268,7 +268,12 @@ namespace {
             auto instanceFuncs = vk::initVulkanInstanceFuncs(
                 device.instance, device.getInstanceProcAddr, false);
             auto deviceFuncs = vk::initVulkanDeviceFuncs(
-                instanceFuncs, device.device, true);
+                instanceFuncs, device.device,
+#ifdef __ANDROID__
+                false);
+#else
+                true);
+#endif
             return {
                 device.instance, device.device, device.physicalDevice,
                 device.queueFamilyIndex, device.queue, false,
@@ -287,6 +292,7 @@ namespace {
 
         try {
             resources = backend::extractResourcesFromDLL(shaderDllPath);
+            backend::validateShaderResources(resources, allowLowPrecision && vk.supportsFP16());
         } catch (const std::exception& e) {
             throw backend::error("Unable to parse Lossless Scaling DLL", e);
         }

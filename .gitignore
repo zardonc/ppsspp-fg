@@ -154,3 +154,6 @@ cmake-build-*/
 /.vscode/
 
 __pycache__
+
+# Local Android SDK, LSFG test evidence and APK deliveries
+/target/

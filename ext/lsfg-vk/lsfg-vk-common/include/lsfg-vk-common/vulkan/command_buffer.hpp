@@ -27,6 +27,8 @@ namespace vk {
         /// @throws ls::vulkan_error on failure
         CommandBuffer(const vk::Vulkan& vk);
 
+        [[nodiscard]] VkCommandBuffer handle() const { return this->commandBuffer.get(); }
+
         /// begin recording commands
         /// @param vk the vulkan instance
         /// @throws ls::vulkan_error on failure

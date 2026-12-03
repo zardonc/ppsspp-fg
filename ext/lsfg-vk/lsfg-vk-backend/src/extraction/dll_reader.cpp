@@ -16,6 +16,9 @@
 #include <vector>
 #include <array>
 #include <span>
+#include <cstring>
+#include <memory>
+#include <type_traits>
 
 using namespace lsfgvk;
 using namespace lsfgvk::backend;
@@ -84,20 +87,27 @@ namespace {
 namespace {
     /// Safely cast a vector to a pointer of type T
     template<typename T>
-    const T* safe_cast(const std::vector<uint8_t>& data, size_t offset) {
+    std::unique_ptr<std::remove_const_t<T>> safe_cast(const std::vector<uint8_t>& data, size_t offset) {
         const size_t end = offset + sizeof(T);
         if (end > data.size() || end < offset)
             throw ls::error("buffer overflow/underflow during safe cast");
-        return reinterpret_cast<const T*>(&data.at(offset));
+        auto value = std::make_unique<std::remove_const_t<T>>();
+        std::memcpy(value.get(), data.data() + offset, sizeof(T));
+        return value;
     }
 
     /// Safely cast a vector to a span of T
     template<typename T>
-    std::span<const T> span_cast(const std::vector<uint8_t>& data, size_t offset, size_t count) {
+    std::vector<std::remove_const_t<T>> span_cast(const std::vector<uint8_t>& data, size_t offset, size_t count) {
+        if (count > data.size() / sizeof(T))
+            throw ls::error("resource entry count is too large");
         const size_t end = offset + (count * sizeof(T));
         if (end > data.size() || end < offset)
             throw ls::error("buffer overflow/underflow during safe cast");
-        return std::span<const T>(reinterpret_cast<const T*>(&data.at(offset)), count);
+        std::vector<std::remove_const_t<T>> values(count);
+        if (count)
+            std::memcpy(values.data(), data.data() + offset, count * sizeof(T));
+        return values;
     }
 }
 #ifdef __clang__
@@ -111,6 +121,8 @@ std::unordered_map<uint32_t, std::vector<uint8_t>> backend::extractResourcesFrom
         throw ls::error("failed to open dll file");
 
     const std::streamsize size = static_cast<std::streamsize>(file.tellg());
+    if (size < 64 || size > 32 * 1024 * 1024)
+        throw ls::error("DLL must be between 64 bytes and 32 MiB");
     file.seekg(0, std::ios::beg);
 
     std::vector<uint8_t> data(static_cast<size_t>(size));
@@ -119,21 +131,27 @@ std::unordered_map<uint32_t, std::vector<uint8_t>> backend::extractResourcesFrom
 
     // parse dos header
     size_t fileOffset = 0;
-    const auto* dosHdr = safe_cast<const DOSHeader>(data, 0);
+    const auto dosHdr = safe_cast<const DOSHeader>(data, 0);
     if (dosHdr->magic != 0x5A4D)
         throw ls::error("dos header magic number is incorrect");
 
     // parse pe header
     fileOffset += static_cast<size_t>(dosHdr->pe_offset);
-    const auto* peHdr = safe_cast<const PEHeader>(data, fileOffset);
+    const auto peHdr = safe_cast<const PEHeader>(data, fileOffset);
     if (peHdr->signature != 0x00004550)
         throw ls::error("pe header signature is incorrect");
 
     // parse optional pe header
     fileOffset += sizeof(PEHeader);
-    const auto* peOptHdr = safe_cast<const PEOptionalHeader>(data, fileOffset);
+    if (peHdr->opt_hdr_size < sizeof(PEOptionalHeader))
+        throw ls::error("optional PE header is too short");
+    const auto peOptHdr = safe_cast<const PEOptionalHeader>(data, fileOffset);
     if (peOptHdr->magic != 0x20B)
         throw ls::error("pe format is not PE32+");
+    uint32_t directoryCount;
+    std::memcpy(&directoryCount, data.data() + fileOffset + 108, sizeof(directoryCount));
+    if (directoryCount < 3)
+        throw ls::error("PE header has no resource data directory");
     const auto& [rsrc_rva, rsrc_size] = peOptHdr->resource_table;
 
     // locate section containing resources
@@ -141,8 +159,12 @@ std::unordered_map<uint32_t, std::vector<uint8_t>> backend::extractResourcesFrom
     fileOffset += peHdr->opt_hdr_size;
     const auto sectHdrs = span_cast<const SectionHeader>(data, fileOffset, peHdr->sect_count);
     for (const auto& sectHdr : sectHdrs) {
-        if (rsrc_rva < sectHdr.vaddress || rsrc_rva > (sectHdr.vaddress + sectHdr.vsize))
+        if (rsrc_rva < sectHdr.vaddress || rsrc_rva - sectHdr.vaddress >= sectHdr.fsize)
             continue;
+
+        if (rsrc_size > sectHdr.fsize - (rsrc_rva - sectHdr.vaddress) ||
+                sectHdr.foffset > data.size() || sectHdr.fsize > data.size() - sectHdr.foffset)
+            throw ls::error("resource section exceeds raw section or file");
 
         rsrc_offset.emplace((rsrc_rva - sectHdr.vaddress) + sectHdr.foffset);
         break;
@@ -150,17 +172,25 @@ std::unordered_map<uint32_t, std::vector<uint8_t>> backend::extractResourcesFrom
     if (!rsrc_offset)
         throw ls::error("unable to locate resource section");
 
+    auto resourceOffset = [&](size_t relative, size_t length) {
+        if (relative > rsrc_size || length > rsrc_size - relative)
+            throw ls::error("resource entry exceeds resource section");
+        return rsrc_offset.value() + relative;
+    };
+
     // parse resource directory
     fileOffset = rsrc_offset.value();
-    const auto* rsrcDir = safe_cast<const ResourceDirectory>(data, fileOffset);
-    if (rsrcDir->id_count < 3)
+    const auto rsrcDir = safe_cast<const ResourceDirectory>(data, resourceOffset(0, sizeof(ResourceDirectory)));
+    if (rsrcDir->id_count < 1)
         throw ls::error("resource directory does not have enough entries");
 
     // find resource table with data type
     std::optional<size_t> rsrc_tbl_offset;
     fileOffset = rsrc_offset.value() + sizeof(ResourceDirectory);
     const auto rsrcDirEntries = span_cast<const ResourceDirectoryEntry>(
-        data, fileOffset, rsrcDir->name_count + rsrcDir->id_count);
+        data, resourceOffset(sizeof(ResourceDirectory),
+            (rsrcDir->name_count + rsrcDir->id_count) * sizeof(ResourceDirectoryEntry)),
+        rsrcDir->name_count + rsrcDir->id_count);
     for (const auto& rsrcDirEntry : rsrcDirEntries) {
         if (rsrcDirEntry.id != 10) // RT_RCDATA
             continue;
@@ -173,45 +203,92 @@ std::unordered_map<uint32_t, std::vector<uint8_t>> backend::extractResourcesFrom
         throw ls::error("unabele to locate RT_RCDATA directory");
 
     // parse data type resource directory
-    fileOffset = rsrc_offset.value() + rsrc_tbl_offset.value();
-    const auto* rsrcTbl = safe_cast<const ResourceDirectory>(data, fileOffset);
+    fileOffset = resourceOffset(rsrc_tbl_offset.value(), sizeof(ResourceDirectory));
+    const auto rsrcTbl = safe_cast<const ResourceDirectory>(data, fileOffset);
     if (rsrcTbl->id_count < 1)
         throw ls::error("RT_RCDATA directory does not have enough entries");
 
     // collect all resources
     fileOffset += sizeof(ResourceDirectory);
     const auto rsrcTblEntries = span_cast<const ResourceDirectoryEntry>(
-        data, fileOffset, rsrcTbl->name_count + rsrcTbl->id_count);
+        data, resourceOffset(fileOffset - rsrc_offset.value(),
+            (rsrcTbl->name_count + rsrcTbl->id_count) * sizeof(ResourceDirectoryEntry)),
+        rsrcTbl->name_count + rsrcTbl->id_count);
     std::unordered_map<uint32_t, std::vector<uint8_t>> resources;
+    size_t extracted = 0;
     for (const auto& rsrcTblEntry : rsrcTblEntries) {
+        if (rsrcTblEntry.id & 0x80000000)
+            continue;
         if ((rsrcTblEntry.offset & 0x80000000) == 0)
             throw ls::error("expected resource directory, found data entry");
 
         // skip over language directory
-        fileOffset = rsrc_offset.value() + (rsrcTblEntry.offset & 0x7FFFFFFF);
-        const auto* langDir = safe_cast<const ResourceDirectory>(data, fileOffset);
+        fileOffset = resourceOffset(rsrcTblEntry.offset & 0x7FFFFFFF, sizeof(ResourceDirectory));
+        const auto langDir = safe_cast<const ResourceDirectory>(data, fileOffset);
         if (langDir->id_count < 1)
             throw ls::error("Incorrect language directory");
 
         fileOffset += sizeof(ResourceDirectory);
-        const auto* langDirEntry = safe_cast<const ResourceDirectoryEntry>(data, fileOffset);
+        const auto langDirEntry = safe_cast<const ResourceDirectoryEntry>(data,
+            resourceOffset(fileOffset - rsrc_offset.value(), sizeof(ResourceDirectoryEntry)));
         if ((langDirEntry->offset & 0x80000000) != 0)
             throw ls::error("expected resource data entry, but found directory");
 
         // parse resource data entry
-        fileOffset = rsrc_offset.value() + (langDirEntry->offset & 0x7FFFFFFF);
-        const auto* entry = safe_cast<const ResourceDataEntry>(data, fileOffset);
-        if (entry->offset < rsrc_rva || entry->offset > (rsrc_rva + rsrc_size))
+        fileOffset = resourceOffset(langDirEntry->offset & 0x7FFFFFFF, sizeof(ResourceDataEntry));
+        const auto entry = safe_cast<const ResourceDataEntry>(data, fileOffset);
+        if (entry->offset < rsrc_rva)
             throw ls::error("resource data entry points outside resource section");
 
         // extract resource
+        fileOffset = resourceOffset(entry->offset - rsrc_rva, entry->size);
+        if (entry->size > 32 * 1024 * 1024 - extracted)
+            throw ls::error("extracted resources exceed 32 MiB");
+        extracted += entry->size;
         std::vector<uint8_t> resource(entry->size);
-        fileOffset = (entry->offset - rsrc_rva) + rsrc_offset.value();
         if (fileOffset + entry->size > data.size())
             throw ls::error("resource data entry points outside file");
-        std::copy_n(&data.at(fileOffset), entry->size, resource.data());
-        resources.emplace(rsrcTblEntry.id, std::move(resource));
+        if (entry->size)
+            std::copy_n(data.data() + fileOffset, entry->size, resource.data());
+        if (!resources.emplace(rsrcTblEntry.id, std::move(resource)).second)
+            throw ls::error("duplicate resource identifier");
     }
 
     return resources;
+}
+
+void backend::validateShaderResources(
+        const std::unordered_map<uint32_t, std::vector<uint8_t>>& resources, bool fp16) {
+    auto validate = [&](uint32_t id) {
+        auto it = resources.find(id);
+        if (it == resources.end())
+            throw ls::error("missing LSFG shader resource " + std::to_string(id));
+        const auto& shader = it->second;
+        auto word = [&](size_t offset) {
+            uint32_t value;
+            std::memcpy(&value, shader.data() + offset, sizeof(value));
+            return value;
+        };
+        if (shader.size() < 20 || shader.size() % 4 || word(0) != 0x07230203 ||
+                word(4) < 0x10000 || word(4) > 0x10600 || !word(12) || word(16))
+            throw ls::error("invalid SPIR-V header in resource " + std::to_string(id));
+        bool compute = false;
+        for (size_t offset = 20; offset < shader.size();) {
+            const uint32_t instruction = word(offset);
+            const size_t words = instruction >> 16;
+            if (!words || words > (shader.size() - offset) / 4)
+                throw ls::error("invalid SPIR-V instruction in resource " + std::to_string(id));
+            if ((instruction & 0xFFFF) == 15 && words >= 4 && word(offset + 4) == 5)
+                compute = true;
+            offset += words * 4;
+        }
+        if (!compute)
+            throw ls::error("shader has no compute entry point");
+    };
+    const uint32_t base = fp16 ? 49 : 98;
+    for (uint32_t shader = 256; shader <= 278; ++shader) {
+        validate(base + shader);
+        if (shader != 256)
+            validate(base + shader + 23);
+    }
 }

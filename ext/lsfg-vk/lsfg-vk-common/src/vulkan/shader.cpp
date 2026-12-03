@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include <cstring>
 
 #include <vulkan/vulkan_core.h>
 
@@ -20,10 +21,15 @@ namespace {
             const uint8_t* data, size_t data_len) {
         VkShaderModule handle{};
 
+        if (data_len < 20 || data_len % sizeof(uint32_t))
+            throw ls::vulkan_error("invalid SPIR-V module size");
+        std::vector<uint32_t> words(data_len / sizeof(uint32_t));
+        std::memcpy(words.data(), data, data_len);
+
         const VkShaderModuleCreateInfo shaderModuleInfo{
             .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
             .codeSize = data_len,
-            .pCode = reinterpret_cast<const uint32_t*>(data)
+            .pCode = words.data()
         };
         auto res = vk.df().CreateShaderModule(vk.dev(), &shaderModuleInfo, VK_NULL_HANDLE, &handle);
         if (res != VK_SUCCESS)

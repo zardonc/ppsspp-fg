@@ -119,6 +119,7 @@ android {
 
 	defaultConfig {
 		applicationId = "org.ppsspp.ppsspp"
+		manifestPlaceholders["lsfgProbeEnabled"] = "false"
 		// Access the git version info via the extension
 		if (gitVersionName != "unknown") {
 			println("INFO: Overriding Android Version Name, Code: $gitVersionName $gitVersionCode")
@@ -192,6 +193,12 @@ android {
 	}
 	productFlavors {
 		create("normal") {
+			val lsfgProbe = project.hasProperty("lsfgProbe")
+			if (lsfgProbe) {
+				applicationIdSuffix = ".fgtest"
+				minSdk = 30
+				manifestPlaceholders["lsfgProbeEnabled"] = "true"
+			}
 			isDefault = true
 			applicationId = "org.ppsspp.ppsspp"
 			dimension = "variant"
@@ -199,15 +206,16 @@ android {
 				cmake {
 					arguments.addAll(listOf(
 						"-DANDROID=true",
-						"-DANDROID_PLATFORM=android-21",
+						"-DANDROID_PLATFORM=android-${if (lsfgProbe) 30 else 21}",
 						"-DANDROID_TOOLCHAIN=clang",
 						"-DANDROID_CPP_FEATURES=",
-						"-DANDROID_STL=c++_shared"
+						"-DANDROID_STL=c++_shared",
+						"-DPPSSPP_LSFG_PROBE=$lsfgProbe"
 					))
 				}
 			}
 			ndk {
-				abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a", "x86_64"))
+				abiFilters.addAll(if (lsfgProbe) listOf("arm64-v8a") else listOf("armeabi-v7a", "arm64-v8a", "x86_64"))
 				// debugSymbolLevel = "FULL"  // These don't actually help much in the Google Play crash report. We do still have symbols locally.
 			}
 		}

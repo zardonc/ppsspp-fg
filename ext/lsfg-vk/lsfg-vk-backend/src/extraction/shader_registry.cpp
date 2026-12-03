@@ -13,6 +13,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include <cstring>
 
 using namespace lsfgvk;
 using namespace lsfgvk::backend;
@@ -46,11 +47,8 @@ namespace {
 #pragma clang diagnostic ignored "-Wunknown-warning-option"
 #pragma clang diagnostic ignored "-Wunsafe-buffer-usage-in-container"
 #endif
-        auto* _ptr = data.data();
-        const std::span<uint32_t> words(
-            reinterpret_cast<uint32_t*>(_ptr),
-            data.size() / sizeof(uint32_t)
-        );
+        std::vector<uint32_t> words(data.size() / sizeof(uint32_t));
+        std::memcpy(words.data(), data.data(), data.size());
 #ifdef __clang__
 #pragma clang diagnostic pop
 #endif
@@ -84,6 +82,7 @@ namespace {
 
             i += wc ? wc : 1;
         }
+        std::memcpy(data.data(), words.data(), data.size());
     }
 }
 
