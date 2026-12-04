@@ -58,7 +58,7 @@ public class LsfgTestActivity extends ComponentActivity {
 		int padding = (int) (16 * getResources().getDisplayMetrics().density);
 		layout.setPadding(padding, padding, padding, padding);
 		TextView instructions = new TextView(this);
-		instructions.setText("ARM64 LSFG compatibility test\nThis first probe accepts the offline-verified Lossless Scaling 3.2.2 FP32 shader set. Select Lossless.dll, then run ×2 or ×3. This tests GPU computation; game frame generation is not enabled. Export the report and images after testing.");
+		instructions.setText("ARM64 LSFG compatibility test\nThis first probe accepts the offline-verified Lossless Scaling 3.2.2 FP32 shader set. Select Lossless.dll, then run ×2 or ×3. This tests GPU computation; game frame generation is not enabled. Run diagnostics to repeat ×2 and ×3 twice. Failed image checks still collect the remaining outputs. Export before starting another run. After a crash, reopen and export the partial report without rerunning.");
 		layout.addView(instructions);
 		if (Build.VERSION.SDK_INT < 30 || !java.util.Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a")) {
 			instructions.append("\nRequires Android 11+ and arm64-v8a.");
@@ -91,7 +91,8 @@ public class LsfgTestActivity extends ComponentActivity {
 		});
 		Button twice = button(layout, "Run ×2 test (one generated frame)", () -> model.run(1));
 		Button triple = button(layout, "Run ×3 test (two generated frames)", () -> model.run(2));
-		Button share = button(layout, "Export report and images", () -> export.launch("ppsspp-lsfg-test.zip"));
+		Button suite = button(layout, "Run diagnostics (×2 and ×3, twice each)", () -> model.run(0));
+		Button share = button(layout, "Export report and images", () -> export.launch("ppsspp-lsfg-diagnostic.zip"));
 		TextView status = new TextView(this);
 		status.setTextIsSelectable(true);
 		layout.addView(status);
@@ -101,6 +102,7 @@ public class LsfgTestActivity extends ComponentActivity {
 			select.setEnabled(idle);
 			twice.setEnabled(idle && model.dll().isFile());
 			triple.setEnabled(idle && model.dll().isFile());
+			suite.setEnabled(idle && model.dll().isFile());
 			share.setEnabled(idle && model.report().isFile());
 		});
 		ScrollView scroll = new ScrollView(this);
@@ -174,31 +176,88 @@ public class LsfgTestActivity extends ComponentActivity {
 		}
 
 		void run(int outputs) {
-			work("Running GPU test…", () -> {
+			work("Running GPU diagnostics…", () -> {
 				if (!directory().isDirectory() && !directory().mkdirs()) { throw new IOException("Unable to create results directory"); }
 				File[] old = directory().listFiles();
 				if (old == null) { throw new IOException("Unable to read results directory"); }
-				for (File file : old) { Files.delete(file.toPath()); }
-				String result = "ABI: arm64-v8a\nAndroid: " + Build.VERSION.RELEASE + "\nDevice: " + Build.MANUFACTURER + " " + Build.MODEL
-					+ "\nDLL SHA-256: " + hash(dll()) + "\n" + runProbe(dll().getAbsolutePath(), directory().getAbsolutePath(), outputs);
-				try (OutputStream out = new FileOutputStream(report())) { out.write(result.getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
-				File[] images = directory().listFiles((dir, name) -> name.endsWith(".rgba"));
-				if (images == null) { throw new IOException("Unable to read generated images"); }
-				for (File image : images) {
+				for (File file : old) { deleteResult(file); }
+				StringBuilder result = new StringBuilder("APK: " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")"
+					+ "\nPackage: " + getApplication().getPackageName() + "\nStarted UTC: " + java.time.Instant.now()
+					+ "\nABI: " + java.util.Arrays.toString(Build.SUPPORTED_ABIS) + "\nAndroid: " + Build.VERSION.RELEASE
+					+ " (API " + Build.VERSION.SDK_INT + ")\nDevice: " + Build.MANUFACTURER + " " + Build.MODEL
+					+ "\nHardware: " + Build.HARDWARE + "; board: " + Build.BOARD + "\nOS build: " + Build.FINGERPRINT
+					+ "\nDLL SHA-256: " + hash(dll()) + "\n");
+				writeReport(report(), result.toString());
+				int[] counts = outputs == 0 ? new int[] {1, 2, 1, 2} : new int[] {outputs};
+				result.append("Planned runs: ").append(counts.length).append('\n');
+				writeReport(report(), result.toString());
+				int returned = 0;
+				try {
+					for (int index = 0; index < counts.length; ++index) {
+						String name = "x" + (counts[index] + 1) + "-run" + (index / 2 + 1);
+						File runDirectory = new File(directory(), name);
+						if (!runDirectory.mkdir()) { throw new IOException("Unable to create run directory"); }
+						File runReport = new File(runDirectory, "report.txt");
+						writeReport(runReport, "INCOMPLETE: native probe has not returned; inspect native-report.txt\n");
+						result.append("\nRUNNING: ").append(name).append('\n');
+						writeReport(report(), result.toString());
+						status.postValue("Running " + name + "…");
+						String nativeResult = runProbe(dll().getAbsolutePath(), runDirectory.getAbsolutePath(), counts[index]);
+						++returned;
+						writeReport(runReport, nativeResult);
+						String conversion = convertImages(runDirectory);
+						result.append("RETURNED: ").append(name).append('\n').append(nativeResult).append(conversion).append('\n');
+						writeReport(runReport, nativeResult + conversion);
+						writeReport(report(), result.toString());
+						if (!nativeResult.contains("Compute completed.")) {
+							result.append("INCOMPLETE: remaining runs stopped after native error\n");
+							break;
+						}
+					}
+				} catch (Exception e) {
+					result.append("FAILED: collection: ").append(e.getMessage()).append('\n');
+				}
+				result.append("Returned runs: ").append(returned).append('\n');
+				writeReport(report(), result.toString());
+				return result.toString();
+			});
+		}
+
+		private static void writeReport(File file, String text) throws IOException {
+			Files.write(file.toPath(), text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+		}
+
+		private static void deleteResult(File file) throws IOException {
+			if (file.isDirectory()) {
+				File[] children = file.listFiles();
+				if (children == null) { throw new IOException("Unable to read old results"); }
+				for (File child : children) { deleteResult(child); }
+			}
+			Files.delete(file.toPath());
+		}
+
+		private static String convertImages(File directory) throws IOException {
+			File[] images = directory.listFiles((dir, name) -> name.endsWith(".rgba"));
+			if (images == null) { throw new IOException("Unable to read generated images"); }
+			StringBuilder errors = new StringBuilder();
+			for (File image : images) {
+				try {
 					byte[] rgba = Files.readAllBytes(image.toPath());
 					if (rgba.length != 512 * 256 * 4) { throw new IOException("Invalid readback size"); }
 					int[] pixels = new int[512 * 256];
 					for (int i = 0; i < pixels.length; ++i) {
-						pixels[i] = 0xFF000000 | (rgba[i * 4] & 255) << 16 | (rgba[i * 4 + 1] & 255) << 8 | (rgba[i * 4 + 2] & 255);
+						pixels[i] = (rgba[i * 4 + 3] & 255) << 24 | (rgba[i * 4] & 255) << 16
+							| (rgba[i * 4 + 1] & 255) << 8 | (rgba[i * 4 + 2] & 255);
 					}
 					Bitmap bitmap = Bitmap.createBitmap(pixels, 512, 256, Bitmap.Config.ARGB_8888);
-					try (OutputStream out = new FileOutputStream(new File(directory(), image.getName().replace(".rgba", ".png")))) {
+					try (OutputStream out = new FileOutputStream(new File(directory, image.getName().replace(".rgba", ".png")))) {
 						if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) { throw new IOException("PNG export failed"); }
 					} finally { bitmap.recycle(); }
-					Files.delete(image.toPath());
+				} catch (IOException e) {
+					errors.append("FAILED: PNG ").append(image.getName()).append(": ").append(e.getMessage()).append('\n');
 				}
-				return result;
-			});
+			}
+			return errors.toString();
 		}
 
 		void export(Uri uri) {
@@ -209,14 +268,24 @@ public class LsfgTestActivity extends ComponentActivity {
 						File[] files = directory().listFiles();
 						if (files == null) { throw new IOException("No test results"); }
 						for (File file : files) {
-							zip.putNextEntry(new ZipEntry(file.getName()));
-							Files.copy(file.toPath(), zip);
-							zip.closeEntry();
+							addToZip(zip, file, file.getName());
 						}
 					}
 				}
 				return "Report and images exported.\n" + new String(Files.readAllBytes(report().toPath()), java.nio.charset.StandardCharsets.UTF_8);
 			});
+		}
+
+		private static void addToZip(ZipOutputStream zip, File file, String name) throws IOException {
+			if (file.isDirectory()) {
+				File[] children = file.listFiles();
+				if (children == null) { throw new IOException("Unable to read result files"); }
+				for (File child : children) { addToZip(zip, child, name + "/" + child.getName()); }
+				return;
+			}
+			zip.putNextEntry(new ZipEntry(name));
+			Files.copy(file.toPath(), zip);
+			zip.closeEntry();
 		}
 
 		private static String hash(File file) throws Exception {

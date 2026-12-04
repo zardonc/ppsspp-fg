@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -95,11 +96,71 @@ std::vector<uint8_t> Image(int shift) {
 	return pixels;
 }
 
+bool Compare(const std::vector<uint8_t> &expected, const std::vector<uint8_t> &actual,
+		const std::string &path, const std::string &label, int tolerance, std::string &summary) {
+	if (expected.size() != WIDTH * HEIGHT * 4 || actual.size() != expected.size()) {
+		throw std::runtime_error("Invalid comparison image size");
+	}
+	std::ofstream csv(path);
+	csv << "x,y,expected_r,expected_g,expected_b,expected_a,actual_r,actual_g,actual_b,actual_a,max_rgb_error\n";
+	int maximum = 0;
+	uint32_t changed = 0, over = 0, interiorOver = 0, alphaChanged = 0;
+	uint32_t worstX = 0, worstY = 0;
+	for (size_t i = 0; i < actual.size(); i += 4) {
+		int error = 0;
+		for (int c = 0; c < 3; ++c) {
+			error = std::max(error, std::abs(int(actual[i + c]) - int(expected[i + c])));
+		}
+		const uint32_t x = (i / 4) % WIDTH, y = (i / 4) / WIDTH;
+		if (error > maximum) {
+			maximum = error;
+			worstX = x;
+			worstY = y;
+		}
+		changed += error != 0;
+		over += error > tolerance;
+		interiorOver += error > tolerance && x > 0 && y > 0 && x + 1 < WIDTH && y + 1 < HEIGHT;
+		alphaChanged += actual[i + 3] != expected[i + 3];
+		if (error || actual[i + 3] != expected[i + 3]) {
+			csv << x << ',' << y;
+			for (int c = 0; c < 4; ++c) { csv << ',' << int(expected[i + c]); }
+			for (int c = 0; c < 4; ++c) { csv << ',' << int(actual[i + c]); }
+			csv << ',' << error << '\n';
+		}
+	}
+	csv.flush();
+	if (!csv) { throw std::runtime_error("Unable to write pixel differences"); }
+	const bool passed = maximum <= tolerance && (tolerance != 0 || alphaChanged == 0);
+	std::ostringstream text;
+	text << label << " maximum RGB error: " << maximum << " / 255 at (" << worstX << ',' << worstY
+		<< "); changed pixels: " << changed << "; over " << tolerance << ": " << over
+		<< "; interior over threshold: " << interiorOver << "; alpha changes: " << alphaChanged
+		<< (passed ? "; PASS" : "; FAILED");
+	summary = text.str();
+	return passed;
+}
+
 std::string Run(const std::string &dll, const std::string &directory, int outputs) {
 	if (outputs != 1 && outputs != 2) {
 		throw std::runtime_error("Output count must be one or two");
 	}
+	std::ofstream journal(directory + "/native-report.txt");
+	if (!journal) { throw std::runtime_error("Unable to create native report"); }
+	std::ostringstream report;
+	const auto started = std::chrono::steady_clock::now();
+	auto note = [&](const std::string &text) {
+		report << text << '\n';
+		journal << text << std::endl;
+		if (!journal) { throw std::runtime_error("Unable to flush native report"); }
+	};
+	auto stage = [&](const std::string &text) {
+		const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+		note("[DEBUG-lsfg-diag] " + std::to_string(elapsed) + " ms: " + text);
+	};
+	bool failed = false;
+	stage("Validate DLL FP32 resources");
 	lsfgvk::backend::validateShaderResources(lsfgvk::backend::extractResourcesFromDLL(dll), false);
+	stage("DLL validated; create Vulkan instance");
 	Device owner;
 	VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
 	app.pApplicationName = "PPSSPP ARM64 LSFG probe";
@@ -120,6 +181,9 @@ std::string Run(const std::string &dll, const std::string &directory, int output
 			break;
 		}
 	}
+	if (physical) {
+		note(std::string("Selected GPU: ") + properties.deviceName + "; driver: " + std::to_string(properties.driverVersion));
+	}
 	if (!physical || properties.apiVersion < VK_API_VERSION_1_2) {
 		throw std::runtime_error("This probe requires an Adreno GPU with Vulkan 1.2");
 	}
@@ -127,6 +191,9 @@ std::string Run(const std::string &dll, const std::string &directory, int output
 	VkPhysicalDeviceFeatures2 supported{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
 	supported.pNext = &supported12;
 	vkGetPhysicalDeviceFeatures2(physical, &supported);
+	note("Supported timelineSemaphore: " + std::to_string(supported12.timelineSemaphore) +
+		"; storage extended formats: " + std::to_string(supported.features.shaderStorageImageExtendedFormats) +
+		"; storage write without format: " + std::to_string(supported.features.shaderStorageImageWriteWithoutFormat));
 	if (!supported12.timelineSemaphore || !supported.features.shaderStorageImageExtendedFormats ||
 			!supported.features.shaderStorageImageWriteWithoutFormat) {
 		throw std::runtime_error("Missing timeline semaphore, extended storage-image formats or storage writes without format");
@@ -172,20 +239,29 @@ std::string Run(const std::string &dll, const std::string &directory, int output
 	vkGetDeviceQueue(owner.device, family, 0, &queue);
 	lsfgvk::backend::BorrowedDevice borrowed{owner.instance, physical, owner.device, family, queue,
 		vkGetInstanceProcAddr, std::nullopt};
+	stage("Device created; load shaders and pipelines");
 	lsfgvk::backend::Instance backend(borrowed, dll, false);
+	stage("Backend initialized");
 	const auto &vulkan = backend.vulkan();
 	const auto previous = Image(0);
 	const auto next = Image(48);
 	Save(directory + "/source-0.rgba", previous);
 	Save(directory + "/source-1.rgba", next);
 	std::vector<uint8_t> result(previous.size());
-	std::ostringstream report;
-	report << "GPU: " << properties.deviceName << "\nDriver: " << properties.driverVersion
+	std::ostringstream deviceInfoText;
+	deviceInfoText << "GPU: " << properties.deviceName << "\nDriver: " << properties.driverVersion
+		<< "\nVendor ID: " << properties.vendorID << "; device ID: " << properties.deviceID
 		<< "\nVulkan: " << VK_VERSION_MAJOR(properties.apiVersion) << '.' << VK_VERSION_MINOR(properties.apiVersion)
-		<< "\nEnabled: timelineSemaphore, shaderStorageImageExtendedFormats; FP32\n"
-		<< "Compute size: 512 x 256; generated outputs: " << outputs << "\n";
+		<< '.' << VK_VERSION_PATCH(properties.apiVersion) << "; compute queue family: " << family
+		<< "\nEnabled: timelineSemaphore, shaderStorageImageExtendedFormats, shaderStorageImageWriteWithoutFormat; FP32"
+		<< "\nshaderStorageImageReadWithoutFormat: " << enabled.shaderStorageImageReadWithoutFormat
+		<< "\nCompute size: 512 x 256; generated outputs: " << outputs
+		<< "\nFlow scale: 2; performance mode: true; history frames: 3; identity threshold: 8/255";
+	note(deviceInfoText.str());
 	// Identity first catches missing uploads, invalid layouts and incorrect shader interfaces.
 	for (int pair = 0; pair < 2; ++pair) {
+		const std::string pairName = pair ? "motion" : "identity";
+		stage(pairName + ": create context");
 		auto &context = backend.openLocalContext(WIDTH, HEIGHT, false, 2.0f, true, outputs);
 		vk::Buffer source0(vulkan, previous.data(), previous.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
 		vk::Buffer readback(vulkan, result.data(), result.size(), VK_BUFFER_USAGE_TRANSFER_DST_BIT);
@@ -194,6 +270,7 @@ std::string Run(const std::string &dll, const std::string &directory, int output
 		copy.imageExtent = {WIDTH, HEIGHT, 1};
 		// Alpha/Beta use three temporal slots; seed all of them before evaluating the pair.
 		for (int frame = 0; frame < 4; ++frame) {
+			stage(pairName + ": record frame " + std::to_string(frame));
 			const auto &second = pair && frame == 3 ? next : previous;
 			vk::Buffer source1(vulkan, second.data(), second.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
 			vk::CommandBuffer commands(vulkan);
@@ -218,29 +295,44 @@ std::string Run(const std::string &dll, const std::string &directory, int output
 			commands.end(vulkan);
 			vk::Fence fence(vulkan);
 			commands.submit(vulkan, {}, VK_NULL_HANDLE, 0, {}, VK_NULL_HANDLE, 0, fence.handle());
+			stage(pairName + ": submitted frame " + std::to_string(frame));
 			if (!fence.wait(vulkan, 10000000000ULL)) {
 				// Keep submitted resources alive until the queue has stopped using them.
+				stage(pairName + ": compute fence timeout; waiting for device idle");
 				vkDeviceWaitIdle(owner.device);
 				throw std::runtime_error("Compute fence timed out after 10 seconds");
 			}
 		}
-		std::vector<uint8_t> firstOutput;
-		for (int output = 0; output < outputs; ++output) {
+		stage(pairName + ": frames completed");
+		auto downloadImage = [&](VkImage image, const std::string &name) {
+			stage("Readback " + name);
 			vk::CommandBuffer download(vulkan);
 			download.begin(vulkan);
-			const auto barrier = Barrier(backend.destinationImage(context, output), VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT);
-			vkCmdPipelineBarrier(download.handle(), VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+			const auto barrier = Barrier(image, VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT);
+			vkCmdPipelineBarrier(download.handle(), VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
 				0, 0, nullptr, 0, nullptr, 1, &barrier);
-			vkCmdCopyImageToBuffer(download.handle(), backend.destinationImage(context, output), VK_IMAGE_LAYOUT_GENERAL, readback.handle(), 1, &copy);
+			vkCmdCopyImageToBuffer(download.handle(), image, VK_IMAGE_LAYOUT_GENERAL, readback.handle(), 1, &copy);
 			VkMemoryBarrier host{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
 			host.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
 			host.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
 			vkCmdPipelineBarrier(download.handle(), VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT,
 				0, 1, &host, 0, nullptr, 0, nullptr);
 			download.end(vulkan);
-			download.submit(vulkan);
+			vk::Fence fence(vulkan);
+			download.submit(vulkan, {}, VK_NULL_HANDLE, 0, {}, VK_NULL_HANDLE, 0, fence.handle());
+			if (!fence.wait(vulkan, 10000000000ULL)) {
+				stage(name + ": readback fence timeout; waiting for device idle");
+				vkDeviceWaitIdle(owner.device);
+				throw std::runtime_error("Readback fence timed out after 10 seconds");
+			}
 			readback.read(vulkan, result.data(), result.size());
-			Save(directory + "/" + (pair ? "motion-" : "identity-") + std::to_string(output) + ".rgba", result);
+			Save(directory + "/" + name + ".rgba", result);
+			stage("Saved " + name);
+		};
+		std::vector<uint8_t> firstOutput;
+		for (int output = 0; output < outputs; ++output) {
+			const std::string name = pairName + "-" + std::to_string(output);
+			downloadImage(backend.destinationImage(context, output), name);
 			if (pair && output) {
 				bool different = false;
 				for (size_t i = 0; i < result.size(); ++i) {
@@ -249,28 +341,29 @@ std::string Run(const std::string &dll, const std::string &directory, int output
 						break;
 					}
 				}
-				if (!different) {
-					throw std::runtime_error("The two generated motion images are identical; ×3 check failed");
-				}
+				failed |= !different;
+				note(different ? "Motion outputs are different: PASS" : "Motion outputs are identical: FAILED");
 			}
 			firstOutput = result;
 			if (!pair) {
-				int maxError = 0;
-				for (size_t i = 0; i < result.size(); ++i) {
-					if (i % 4 != 3) {
-						maxError = std::max(maxError, std::abs(int(result[i]) - int(previous[i])));
-					}
-				}
-				report << "Identity output " << output << " maximum RGB error: " << maxError << " / 255\n";
-				if (maxError > 8) {
-					throw std::runtime_error(report.str() + "Identity check failed; inspect exported images");
-				}
+				std::string summary;
+				failed |= !Compare(previous, result, directory + "/" + name + ".csv", name, 8, summary);
+				note(summary);
 			}
 		}
+		for (int source = 0; source < 2; ++source) {
+			const std::string name = pairName + "-source-" + std::to_string(source);
+			downloadImage(backend.sourceImage(context, source), name);
+			std::string summary;
+			failed |= !Compare(pair && source ? next : previous, result, directory + "/" + name + ".csv", name, 0, summary);
+			note(summary);
+		}
+		stage(pairName + ": close context");
 		backend.closeContext(context);
 	}
-	report << "Compute completed. Inspect motion images for interpolation quality.\n"
-		<< "Game presentation and Adaptive have not been tested.\n";
+	note("Compute completed. Inspect motion images for interpolation quality.");
+	note(failed ? "FAILED: image checks; all available outputs collected" : "PASS: image checks");
+	note("Game presentation and Adaptive have not been tested.");
 	return report.str();
 }
 }
@@ -289,9 +382,16 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_ppsspp_ppsspp_LsfgTestActivity_val
 
 extern "C" JNIEXPORT jstring JNICALL Java_org_ppsspp_ppsspp_LsfgTestActivity_runProbe(
 		JNIEnv *env, jclass, jstring dll, jstring directory, jint outputs) {
+	std::string folder;
 	try {
-		return env->NewStringUTF(Run(String(env, dll), String(env, directory), outputs).c_str());
+		folder = String(env, directory);
+		return env->NewStringUTF(Run(String(env, dll), folder, outputs).c_str());
 	} catch (const std::exception &e) {
-		return env->NewStringUTF((std::string("FAILED: ") + e.what()).c_str());
+		const std::string failure = std::string("FAILED: ") + e.what();
+		if (!folder.empty()) {
+			std::ofstream journal(folder + "/native-report.txt", std::ios::app);
+			journal << failure << std::endl;
+		}
+		return env->NewStringUTF(failure.c_str());
 	}
 }
