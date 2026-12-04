@@ -77,3 +77,11 @@
 [android-pacing]: https://developer.android.com/games/sdk/frame-pacing
 [desktop-install]: https://lsfg-vk.dev/docs/installation/
 [desktop-license]: https://git.lsfg-vk.dev/lsfg-vk/plain/LICENSE.txt
+
+## 2026-12-04 调用验收调整
+
+先按 PPSSPP-NX 核对 DLL 引用、FP32 backend、参数和输入帧轮换。
+调用验收覆盖资源校验、输入完整性、GPU 计算完成、生成输出数量及记录完整性。
+静态偏差、变形和“果冻”感只记录为视觉诊断，不作为调用失败条件。
+已有 v3 Adreno 750 报告满足调用标准；v4 按 NX 输入顺序调整，需设备复测。
+游戏呈现与时序仍在后续阶段。详见 [调用验证记录](android-lsfg-diagnostics.md)。

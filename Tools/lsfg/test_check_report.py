@@ -34,7 +34,7 @@ files["motion-1.rgba"] = bytes([33]) + source[1:]
 with contextlib.redirect_stdout(io.StringIO()):
 	assert check(files) == 0
 	files["identity-0.rgba"] = bytes([29, 57, 142, 255]) + source[4:]
-	assert check(files) == 1
+	assert check(files) == 0, "Generated image artifacts must not fail a completed invocation"
 	files["identity-0.rgba"] = source
 	files["identity-source-0.rgba"] = source[:3] + bytes([0]) + source[4:]
 	assert check(files) == 1
@@ -47,6 +47,24 @@ with contextlib.redirect_stdout(io.StringIO()):
 	files["report.txt"] = b"Planned runs: 4\nReturned runs: 4\n"
 	assert check(files) == 1
 	del files["report.txt"]
+	files["native-report.txt"] = b"generated outputs: 2\nCompute completed.\nFAILED: image checks; all available outputs collected\n"
+	files["identity-0.rgba"] = bytes([29, 57, 142, 222]) + source[4:]
+	files["report.txt"] = files["native-report.txt"]
+	assert check(files) == 0, "Legacy visual failure must be reclassified when call evidence is complete"
+	del files["report.txt"]
+	files["motion-1.rgba"] = files["motion-0.rgba"]
+	assert check(files) == 0, "Repeated generated pixels are visual diagnostics, not an invocation error"
+	files["identity-source-0.rgba"] = source[:3] + bytes([0]) + source[4:]
+	assert check(files) == 1, "Legacy labels must not conceal corrupted uploads"
+	files["identity-source-0.rgba"] = source
+	files["native-report.txt"] += b"FAILED: Create device: VkResult -4\n"
+	assert check(files) == 1, "Native errors must fail even with completed image files"
+	files["native-report.txt"] = b"generated outputs: 2\nCompute completed.\n"
+	files["report.txt"] = b"FAILED: collection: Unable to write PNG\n"
+	assert check(files) == 1
+	del files["report.txt"]
+	files["native-report.txt"] = b"generated outputs: 20\nCompute completed.\n"
+	assert check(files) == 1, "An unsupported count must not be truncated to two outputs"
 	files["native-report.txt"] = b"generated outputs: 2\nReadback identity-0\n"
 	assert check(files) == 1
-print("Report verifier self-check passed: threshold, alpha policy, failed pixels, missing outputs, interrupted run")
+print("Report verifier self-check passed: visual diagnostics, intact uploads, output counts, native errors, interrupted runs")

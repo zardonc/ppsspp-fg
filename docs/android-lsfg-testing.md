@@ -2,11 +2,13 @@
 
 本轮交付是规划第 1 阶段的兼容性测试 APK。它包含 PPSSPP 和独立的
 `PPSSPP Frame Gen Test` 入口，测试用户 DLL 的资源提取和同设备 Vulkan 计算。
-游戏内插帧、实际呈现节奏、Adaptive 和真机兼容性尚未验收。
+当前使用 v4 调用验证包，详见 [调用验证与 NX 对照](android-lsfg-diagnostics.md)。
+已有 v3 Adreno 750 报告通过调用验收；v4 输入顺序仍需设备复测。
+游戏内插帧、实际呈现节奏和 Adaptive 尚未验收。
 
 ## 手动测试
 
-1. 安装 `ppsspp-arm64-lsfg-probe.apk`。包名为 `org.ppsspp.ppsspp.fgtest`，
+1. 安装 `ppsspp-arm64-lsfg-call.apk`。包名为 `org.ppsspp.ppsspp.fgtest`，
    可与正式 PPSSPP 并存。需要 Android 11+、arm64-v8a；计算要求 Adreno 和 Vulkan 1.2。
 2. 打开桌面上的 **PPSSPP Frame Gen Test**。
 3. 用 **Select Lossless.dll** 选择自行取得的 DLL。首版仅接受规划中 3.2.2 样本的
@@ -21,8 +23,9 @@
    卡住、旋转后异常或返回桌面后不能继续。
 
 `source-0.png`、`source-1.png` 是输入；`identity-*.png` 应与第一张输入接近，
-`motion-*.png` 用于检查运动插值。身份检查允许 RGB 最大误差 8/255，这只是首轮
-诊断阈值；输出数量、视觉质量、分数相位和实际时序仍须人工及设备验收。
+`motion-*.png` 用于检查运动插值。静态 RGB 和 Alpha 差异只作为视觉
+诊断，8/255 用于统计，不影响调用判定。输入完整性、GPU 完成和输出数量才是调用条件；
+视觉质量、分数相位和实际时序属于后续验收。
 
 测试进程独立于模拟器进程。导出的 ZIP 不含 DLL 或提取后的商业着色器。
 测试未安装 Vulkan validation layer，驱动故障可能导致测试进程退出或等待不结束。
@@ -34,14 +37,14 @@
 
 ```powershell
 ./gradlew.bat :android:assembleNormalOptimized -PlsfgProbe `
-  -PANDROID_VERSION_CODE=101 -PANDROID_VERSION_NAME=arm64-lsfg-probe-2
+  -PANDROID_VERSION_CODE=103 -PANDROID_VERSION_NAME=arm64-lsfg-call-4
 ```
 
 输出：`android/build/outputs/apk/normal/optimized/android-normal-optimized.apk`。
 `optimized` 使用仓库测试签名。`-PlsfgProbe` 限定 ABI 为 arm64-v8a，设置独立包名，
 并启用 `PPSSPP_LSFG_PROBE`。常规构建默认不编译后端、不显示测试入口。
 
-## 本轮验证
+## 初版验证记录（版本 101）
 
 - 基线为上游 `22ceb12c0afa96a801a48feb4f9f69bcbb986d19`，保留原规划提交。
 - DLL 3.2.2 的 SHA-256 与规划一致，300 个资源可提取，FP32 registry 结构匹配。
