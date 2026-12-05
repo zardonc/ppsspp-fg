@@ -802,6 +802,10 @@ VkResult VulkanContext::CreateDevice(int physical_device, const std::vector<cons
 		VkPhysicalDeviceScalarBlockLayoutFeatures scalarBlockLayoutFeatures = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SCALAR_BLOCK_LAYOUT_FEATURES};
 		VkPhysicalDevicePortabilitySubsetFeaturesKHR portabilitySubsetFeatures{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PORTABILITY_SUBSET_FEATURES_KHR };
 
+#ifdef PPSSPP_LSFG_GAME
+		VkPhysicalDeviceTimelineSemaphoreFeatures timeline{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES};
+		if (InstanceApiVersion() >= VK_API_VERSION_1_2 && DeviceApiVersion() >= VK_API_VERSION_1_2) ChainStruct(features2, &timeline);
+#endif
 		ChainStruct(features2, &multiViewFeatures);
 		if (extensionsLookup_.KHR_present_wait) {
 			ChainStruct(features2, &presentWaitFeatures);
@@ -823,6 +827,10 @@ VkResult VulkanContext::CreateDevice(int physical_device, const std::vector<cons
 		}
 		vkGetPhysicalDeviceFeatures2(physical_devices_[physical_device_], &features2);
 		deviceFeatures_.available.standard = features2.features;
+#ifdef PPSSPP_LSFG_GAME
+		deviceFeatures_.available.timelineSemaphore = timeline;
+		deviceFeatures_.available.timelineSemaphore.pNext = nullptr;
+#endif
 		deviceFeatures_.available.multiview = multiViewFeatures;
 		if (extensionsLookup_.EXT_scalar_block_layout) {
 			deviceFeatures_.available.scalarBlockLayout = scalarBlockLayoutFeatures;
@@ -848,6 +856,12 @@ VkResult VulkanContext::CreateDevice(int physical_device, const std::vector<cons
 	}
 
 	deviceFeatures_.enabled = {};
+#ifdef PPSSPP_LSFG_GAME
+	deviceFeatures_.enabled.timelineSemaphore = deviceFeatures_.available.timelineSemaphore;
+	deviceFeatures_.enabled.standard.shaderStorageImageExtendedFormats = deviceFeatures_.available.standard.shaderStorageImageExtendedFormats;
+	deviceFeatures_.enabled.standard.shaderStorageImageReadWithoutFormat = deviceFeatures_.available.standard.shaderStorageImageReadWithoutFormat;
+	deviceFeatures_.enabled.standard.shaderStorageImageWriteWithoutFormat = deviceFeatures_.available.standard.shaderStorageImageWriteWithoutFormat;
+#endif
 	// Enable a few safe ones if they are available.
 	deviceFeatures_.enabled.standard.dualSrcBlend = deviceFeatures_.available.standard.dualSrcBlend;
 	deviceFeatures_.enabled.standard.logicOp = deviceFeatures_.available.standard.logicOp;
@@ -923,6 +937,9 @@ VkResult VulkanContext::CreateDevice(int physical_device, const std::vector<cons
 	if (extensionsLookup_.KHR_get_physical_device_properties2) {
 		device_info.pNext = &features2;
 		features2.features = deviceFeatures_.enabled.standard;
+#ifdef PPSSPP_LSFG_GAME
+		if (deviceFeatures_.enabled.timelineSemaphore.timelineSemaphore) ChainStruct(features2, &deviceFeatures_.enabled.timelineSemaphore);
+#endif
 		ChainStruct(features2, &deviceFeatures_.enabled.multiview);
 		if (extensionsLookup_.KHR_present_wait) {
 			ChainStruct(features2, &deviceFeatures_.enabled.presentWait);
@@ -1708,6 +1725,13 @@ bool VulkanContext::InitSwapchain(VkPresentModeKHR desiredPresentMode) {
 	swap_chain_info.clipped = true;
 	swap_chain_info.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
 
+#ifdef PPSSPP_LSFG_GAME
+	const VkImageUsageFlags transfers = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+	lsfgSwapchainCompatible_ = (surfCapabilities_.supportedUsageFlags & transfers) == transfers;
+	if (lsfgSwapchainCompatible_) swap_chain_info.imageUsage |= transfers;
+	// The test presenter inserts generated and original frames in FIFO order.
+	swap_chain_info.presentMode = swapchainPresentMode = VK_PRESENT_MODE_FIFO_KHR;
+#endif
 	presentMode_ = swapchainPresentMode;
 
 	// We don't support screenshots on Android if TRANSFER_SRC usage flag is not supported.

@@ -58,7 +58,7 @@ public class LsfgTestActivity extends ComponentActivity {
 		int padding = (int) (16 * getResources().getDisplayMetrics().density);
 		layout.setPadding(padding, padding, padding, padding);
 		TextView instructions = new TextView(this);
-		instructions.setText("ARM64 LSFG compatibility test\nThis first probe accepts the offline-verified Lossless Scaling 3.2.2 FP32 shader set. Select Lossless.dll, then run ×2 or ×3. This tests GPU computation; game frame generation is not enabled. Run diagnostics to repeat ×2 and ×3 twice. Call success checks DLL resources, source uploads, GPU completion and output count. Image differences and jelly artifacts are recorded for visual review. Export before starting another run. After a crash, reopen and export the partial report without rerunning.");
+		instructions.setText("ARM64 LSFG compatibility test\nThis first probe accepts the offline-verified Lossless Scaling 3.2.2 FP32 shader set. Select Lossless.dll, then run ×2 or ×3. The standalone buttons test GPU computation. Game test builds add LSFG x2 in Graphics settings. Run diagnostics to repeat ×2 and ×3 twice. Call success checks DLL resources, source uploads, GPU completion and output count. Image differences and jelly artifacts are recorded for visual review. Export before starting another run. After a crash, reopen and export the partial report without rerunning.");
 		layout.addView(instructions);
 		if (Build.VERSION.SDK_INT < 30 || !java.util.Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a")) {
 			instructions.append("\nRequires Android 11+ and arm64-v8a.");
@@ -93,6 +93,14 @@ public class LsfgTestActivity extends ComponentActivity {
 		Button triple = button(layout, "Run ×3 test (two generated frames)", () -> model.run(2));
 		Button suite = button(layout, "Run diagnostics (×2 and ×3, twice each)", () -> model.run(0));
 		Button share = button(layout, "Export report and images", () -> export.launch("ppsspp-lsfg-diagnostic.zip"));
+		ActivityResultLauncher<String> gameExport = registerForActivityResult(new ActivityResultContracts.CreateDocument("application/zip"), uri -> {
+			if (uri != null) { model.exportGame(uri); }
+		});
+		button(layout, "Open PPSSPP for game testing", () -> {
+			startActivity(new Intent(this, PpssppActivity.class));
+			finish();
+		});
+		Button gameShare = button(layout, "Export game test log", () -> gameExport.launch("ppsspp-lsfg-game.zip"));
 		TextView status = new TextView(this);
 		status.setTextIsSelectable(true);
 		layout.addView(status);
@@ -104,6 +112,7 @@ public class LsfgTestActivity extends ComponentActivity {
 			triple.setEnabled(idle && model.dll().isFile());
 			suite.setEnabled(idle && model.dll().isFile());
 			share.setEnabled(idle && model.report().isFile());
+			gameShare.setEnabled(idle && new File(getFilesDir(), "lsfg-game.log").isFile());
 		});
 		ScrollView scroll = new ScrollView(this);
 		scroll.addView(layout);
@@ -273,6 +282,25 @@ public class LsfgTestActivity extends ComponentActivity {
 					}
 				}
 				return "Report and images exported.\n" + new String(Files.readAllBytes(report().toPath()), java.nio.charset.StandardCharsets.UTF_8);
+			});
+		}
+
+		void exportGame(Uri uri) {
+			work("Exporting game test log…", () -> {
+				File log = new File(getApplication().getFilesDir(), "lsfg-game.log");
+				try (OutputStream stream = getApplication().getContentResolver().openOutputStream(uri, "wt")) {
+					if (stream == null) { throw new IOException("Unable to open export document"); }
+					try (ZipOutputStream zip = new ZipOutputStream(stream)) {
+						addToZip(zip, log, log.getName());
+						zip.putNextEntry(new ZipEntry("device.txt"));
+						android.content.pm.PackageInfo info = getApplication().getPackageManager().getPackageInfo(getApplication().getPackageName(), 0);
+						String device = Build.MANUFACTURER + " " + Build.MODEL + "\nAndroid " + Build.VERSION.RELEASE +
+							" API " + Build.VERSION.SDK_INT + "\nAPK " + info.versionName + " (" + info.getLongVersionCode() + ")\n";
+						zip.write(device.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+						zip.closeEntry();
+					}
+				}
+				return "Game log exported. Return this ZIP with the game name and test observations.";
 			});
 		}
 

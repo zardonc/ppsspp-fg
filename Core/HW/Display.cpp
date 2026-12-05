@@ -35,6 +35,11 @@
 #include "Core/HLE/sceCtrl.h"
 #include "Core/HLE/sceIo.h"
 #include "Core/HW/Display.h"
+#ifdef PPSSPP_LSFG_GAME
+#include <atomic>
+static std::atomic<uint64_t> lsfgFlipSequence{0};
+uint64_t DisplayGetActualFlipSequence() { return lsfgFlipSequence.load(); }
+#endif
 #include "GPU/GPU.h"
 #include "GPU/GPUCommon.h"
 
@@ -305,6 +310,9 @@ void DisplayFireFlip() {
 }
 
 void DisplayFireActualFlip() {
+#ifdef PPSSPP_LSFG_GAME
+	++lsfgFlipSequence;
+#endif
 	actualFlips++;
 }
 
@@ -322,6 +330,9 @@ void __DisplayForgetFlip(FlipCallback callback, void *userdata) {
 
 // This is called on game bootup.
 void DisplayHWInit() {
+#ifdef PPSSPP_LSFG_GAME
+	lsfgFlipSequence += 2;
+#endif
 	{
 		std::lock_guard<std::mutex> guard(listenersLock);
 		flipListeners.clear();
@@ -356,6 +367,9 @@ void DisplayHWShutdown() {
 }
 
 void DisplayHWDoState(PointerWrap &p, int hleCompatV2) {
+#ifdef PPSSPP_LSFG_GAME
+	if (p.mode == PointerWrap::MODE_READ) lsfgFlipSequence += 2;
+#endif
 	Do(p, frameStartTicks);
 	Do(p, vCount);
 	if (hleCompatV2) {

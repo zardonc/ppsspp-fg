@@ -193,7 +193,8 @@ android {
 	}
 	productFlavors {
 		create("normal") {
-			val lsfgProbe = project.hasProperty("lsfgProbe")
+			val lsfgGame = project.hasProperty("lsfgGame")
+			val lsfgProbe = project.hasProperty("lsfgProbe") || lsfgGame
 			if (lsfgProbe) {
 				applicationIdSuffix = ".fgtest"
 				minSdk = 30
@@ -210,7 +211,8 @@ android {
 						"-DANDROID_TOOLCHAIN=clang",
 						"-DANDROID_CPP_FEATURES=",
 						"-DANDROID_STL=c++_shared",
-						"-DPPSSPP_LSFG_PROBE=$lsfgProbe"
+						"-DPPSSPP_LSFG_PROBE=$lsfgProbe",
+						"-DPPSSPP_LSFG_GAME=$lsfgGame"
 					))
 				}
 			}

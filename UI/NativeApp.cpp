@@ -112,6 +112,11 @@
 #include "Core/Debugger/Breakpoints.h"
 #include "Core/FileLoaders/DiskCachingFileLoader.h"
 #include "Core/FrameTiming.h"
+#ifdef PPSSPP_LSFG_GAME
+#include "android/jni/lsfg_game.h"
+#include "Core/HW/Display.h"
+#include "Core/HLE/sceDisplay.h"
+#endif
 #include "Core/KeyMap.h"
 #include "Core/Reporting.h"
 #include "Core/RetroAchievements.h"
@@ -1531,6 +1536,9 @@ void NativeFrame(GraphicsContext *graphicsContext) {
 			Core_ProcessCPUQueue();
 		}
 
+#ifdef PPSSPP_LSFG_GAME
+		const uint64_t sourceBefore = DisplayGetActualFlipSequence();
+#endif
 		// All actual rendering (and also emulation) happens in this render() call.
 		renderFlags = g_screenManager->Render([]() {
 			runImDebugger(g_draw);
@@ -1549,6 +1557,15 @@ void NativeFrame(GraphicsContext *graphicsContext) {
 			g_screenManager->getUIContext()->Text()->OncePerFrame();
 		}
 		ui_draw2d.PopDrawMatrix();
+#ifdef PPSSPP_LSFG_GAME
+		const uint64_t sequence = DisplayGetActualFlipSequence();
+		const bool eligible = GetUIState() == UISTATE_INGAME && PSP_IsInited() && sequence != sourceBefore &&
+			__DisplayGetFrameTimingLimit() == 60 && !SaveState::IsBusy() && !IsVREnabled() &&
+			g_Config.iFrameSkip == 0 && !g_Config.bAutoFrameSkip && !g_Config.bRenderDuplicateFrames &&
+			!g_Config.bShaderChainRequires60FPS && System_GetPropertyInt(SYSPROP_DISPLAY_COUNT) <= 1;
+		AndroidLSFG_SetFrame({g_Config.bAndroidFrameGeneration, eligible, sequence, __DisplayGetNumVblanks(),
+			System_GetPropertyFloat(SYSPROP_DISPLAY_REFRESH_RATE)});
+#endif
 	}
 	g_draw->EndFrame();
 

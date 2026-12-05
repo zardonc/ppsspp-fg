@@ -30,6 +30,9 @@
 #include "Common/UI/ScreenManager.h"
 #include "Common/UI/View.h"
 #include "Core/Config.h"
+#ifdef PPSSPP_LSFG_GAME
+#include "android/jni/lsfg_game.h"
+#endif
 #include "Core/ConfigValues.h"
 #include "Core/Instance.h"
 #include "Core/KeyMap.h"
@@ -286,6 +289,12 @@ void BuildGraphicsSettings(SettingsPage *page) {
 #endif
 	}
 
+#ifdef PPSSPP_LSFG_GAME
+	page->Info(SettingText::Raw("LSFG status"), AndroidLSFG_GetStatus());
+	page->Bool(&g_Config.bAndroidFrameGeneration, SettingText::Raw("LSFG ×2 (30 FPS game test)"))
+		.EnabledFunc([] { return g_Config.iGPUBackend == (int)GPUBackend::VULKAN; })
+		.Hint(SettingText::Raw("Import Lossless.dll with Frame Gen Test. Use a 60 Hz display; disable frame skipping and duplicate frames."));
+#endif
 	// VSync, low latency display
 	// If only one mode is supported (like FIFO on iOS), no need to show the options.
 	if (CountSetBits((u32)draw->GetDeviceCaps().presentModesSupported) > 1) {

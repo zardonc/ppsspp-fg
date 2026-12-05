@@ -51,6 +51,9 @@ void DisplayFireVblankStart();
 void DisplayFireVblankEnd();
 void DisplayFireFlip();
 void DisplayFireActualFlip();
+#ifdef PPSSPP_LSFG_GAME
+uint64_t DisplayGetActualFlipSequence();
+#endif
 
 void DisplayHWInit();
 void DisplayHWShutdown();

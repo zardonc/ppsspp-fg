@@ -1,6 +1,10 @@
 # vim:noexpandtab:
 cmake_minimum_required(VERSION 3.16)
 project(PPSSPP)
+option(PPSSPP_LSFG_GAME "Build the Android ARM64 LSFG game test" OFF)
+if(PPSSPP_LSFG_GAME AND ANDROID)
+    add_compile_definitions(PPSSPP_LSFG_GAME=1)
+endif()
 enable_testing()
 
 #This is supposed to work but doesn't!
@@ -1149,7 +1153,7 @@ add_subdirectory(GPU)
 add_subdirectory(Core)
 
 option(PPSSPP_LSFG_PROBE "Build the Android ARM64 LSFG compatibility probe" OFF)
-if(PPSSPP_LSFG_PROBE AND ANDROID AND ARM64 AND VULKAN AND NOT LIBRETRO)
+if((PPSSPP_LSFG_PROBE OR PPSSPP_LSFG_GAME) AND ANDROID AND ARM64 AND VULKAN AND NOT LIBRETRO)
 	add_subdirectory(ext/lsfg-vk)
 endif()
 if(ANDROID AND NOT LIBRETRO)
