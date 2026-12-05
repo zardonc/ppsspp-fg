@@ -311,6 +311,12 @@ static void PushCommand(std::string_view cmd, std::string_view param, int reques
 	g_frameCommands.emplace_back(cmd, param, requestId);
 }
 
+#ifdef PPSSPP_LSFG_GAME
+void AndroidLSFG_RequestDisplayRate() {
+	PushCommand("lsfg_display_rate", "");
+}
+#endif
+
 // Android implementation of callbacks to the Java part of the app
 void System_Toast(std::string_view text) {
 	PushCommand("toast", text);
@@ -1697,6 +1703,15 @@ extern "C" jint JNICALL Java_org_ppsspp_ppsspp_NativeApp_getDesiredBackbufferHei
 
 extern "C" jint JNICALL Java_org_ppsspp_ppsspp_NativeApp_getDisplayFramerateMode(JNIEnv *, jclass) {
 	return g_Config.iDisplayFramerateMode;
+}
+
+extern "C" jfloat JNICALL Java_org_ppsspp_ppsspp_NativeApp_getLSFGDisplayRate(JNIEnv *, jclass) {
+#ifdef PPSSPP_LSFG_GAME
+	if (g_Config.bAndroidFrameGeneration && g_Config.iGPUBackend == (int)GPUBackend::VULKAN) {
+		return g_Config.bAndroidFrameGeneration120Hz ? 120.0f : 60.0f;
+	}
+#endif
+	return 0.0f;
 }
 
 std::vector<std::string> System_GetCameraDeviceList() {

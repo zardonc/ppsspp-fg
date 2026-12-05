@@ -332,7 +332,7 @@ public:
 	bool bLowLatencyPresent;
 #ifdef PPSSPP_LSFG_GAME
 	bool bAndroidFrameGeneration = false;
-	int iAndroidFrameGenerationMultiplier = 2;
+	bool bAndroidFrameGeneration120Hz = true;
 #endif
 
 	bool bSoftwareRendering;

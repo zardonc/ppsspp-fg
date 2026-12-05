@@ -1558,6 +1558,13 @@ void NativeFrame(GraphicsContext *graphicsContext) {
 		}
 		ui_draw2d.PopDrawMatrix();
 #ifdef PPSSPP_LSFG_GAME
+		const int displayRateRequest = g_Config.bAndroidFrameGeneration && g_Config.iGPUBackend == (int)GPUBackend::VULKAN ?
+			(g_Config.bAndroidFrameGeneration120Hz ? 120 : 60) : 0;
+		static int previousDisplayRateRequest = -1;
+		if (displayRateRequest != previousDisplayRateRequest) {
+			AndroidLSFG_RequestDisplayRate();
+			previousDisplayRateRequest = displayRateRequest;
+		}
 		const uint64_t sequence = DisplayGetActualFlipSequence();
 		const char *ineligibleReason = nullptr;
 		if (GetUIState() != UISTATE_INGAME || !PSP_IsInited()) {
@@ -1578,7 +1585,7 @@ void NativeFrame(GraphicsContext *graphicsContext) {
 			ineligibleReason = "multiple-displays";
 		}
 		AndroidLSFG_SetFrame({g_Config.bAndroidFrameGeneration, ineligibleReason == nullptr, sequence, __DisplayGetNumVblanks(),
-			System_GetPropertyFloat(SYSPROP_DISPLAY_REFRESH_RATE), g_Config.iAndroidFrameGenerationMultiplier,
+			System_GetPropertyFloat(SYSPROP_DISPLAY_REFRESH_RATE), g_Config.bAndroidFrameGeneration120Hz ? 120 : 60,
 			ineligibleReason, g_Config.iDisplayFramerateMode});
 #endif
 	}

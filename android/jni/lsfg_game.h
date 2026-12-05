@@ -20,11 +20,12 @@ struct AndroidLSFGFrame {
 	uint64_t sequence = 0;
 	int vblank = 0;
 	float refreshRate = 0.0f;
-	int multiplier = 2;
+	int targetRate = 120;
 	const char *ineligibleReason = "no-frame-metadata";
 	int displayFramerateMode = 0;
 };
 
 void AndroidLSFG_SetFrame(const AndroidLSFGFrame &frame);
+void AndroidLSFG_RequestDisplayRate();
 std::string AndroidLSFG_GetStatus();
 std::unique_ptr<VulkanPresentation> AndroidLSFG_CreatePresentation(VulkanContext *vulkan, const std::string &directory);

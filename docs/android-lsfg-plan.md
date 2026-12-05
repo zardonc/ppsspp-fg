@@ -1,5 +1,10 @@
 # PPSSPP Android LSFG 帧生成实施规划
 
+2026-12-05 当前游戏实现调整：先跳过 ×3 和 Adaptive，复用 NX 固定 ×2，
+增加主动显示模式请求及稳定 60 FPS→120 Hz 路径，保留 30 FPS→60 Hz。
+当前范围和手动验收见 [120 Hz 游戏测试](android-lsfg-120hz.md)。
+下文 ×3 / Adaptive 为后续规划，不代表本版游戏支持。
+
 2026-12-03 确认方案。本次 LSFG 开发与真机验收仅覆盖使用 Adreno GPU 的 Android Vulkan 设备，包含关闭、固定 ×2、固定 ×3 和 Adaptive。首轮验证建议使用 Android 11+、arm64-v8a、SDR、内置单屏和 FIFO 呈现。对外列出的支持范围以实测通过的 Adreno 型号、驱动版本和显示模式为准。
 
 ## 源码基线

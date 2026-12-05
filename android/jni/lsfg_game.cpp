@@ -107,27 +107,27 @@ public:
 		present.waitSemaphoreCount = 1;
 		present.pWaitSemaphores = &semaphore;
 		assert(index < images_.size());
-		if (frame.multiplier != multiplier_ || std::abs(frame.refreshRate - refreshRate_) > 1.0f) {
+		if (frame.targetRate != targetRate_ || std::abs(frame.refreshRate - refreshRate_) > 1.0f) {
 			resetRuntime();
 			attempted_ = false;
 			sequence_ = 0;
 			stableFrames_ = 0;
 			sourceFrames_ = generatedFrames_ = originalFrames_ = 0;
-			multiplier_ = frame.multiplier;
+			targetRate_ = frame.targetRate;
 			refreshRate_ = frame.refreshRate;
 			lastGateLog_ = 0.0;
 			char mode[80];
-			std::snprintf(mode, sizeof(mode), "multiplier=%d refresh=%.1f", multiplier_, refreshRate_);
+			std::snprintf(mode, sizeof(mode), "x2 target=%d refresh=%.1f", targetRate_, refreshRate_);
 			note("mode", mode);
 		}
-		const bool refreshSupported = (frame.multiplier == 2 && frame.refreshRate >= 59.0f && frame.refreshRate <= 61.0f) ||
-			(frame.multiplier == 3 && frame.refreshRate >= 89.0f);
+		assert(frame.targetRate == 60 || frame.targetRate == 120);
+		const bool refreshSupported = std::isfinite(frame.refreshRate) && std::abs(frame.refreshRate - frame.targetRate) <= 1.0f;
 		if (frame.enabled && !refreshSupported && !displayUnsupported_) {
-			note("fallback", "Supported modes: x2 at 60 Hz, x3 at 90 Hz or higher; select Default framerate mode");
+			note("fallback", "Fixed x2 needs the requested 60/120 Hz mode; check system high-refresh and power settings");
 		}
 		displayUnsupported_ = frame.enabled && !refreshSupported;
 		const bool requested = frame.enabled && frame.eligible && refreshSupported;
-		const bool adjacent = sequence_ && frame.sequence == sequence_ + 1 && frame.vblank - vblank_ == 2;
+		const bool adjacent = sequence_ && frame.sequence == sequence_ + 1 && frame.vblank - vblank_ == (targetRate_ == 120 ? 1 : 2);
 		assert(frame.eligible == (frame.ineligibleReason == nullptr));
 		const char *gate = "ready";
 		if (!compatible_) {
@@ -141,7 +141,7 @@ public:
 		} else if (frame.sequence == sequence_) {
 			gate = "duplicate-present";
 		} else if (!adjacent) {
-			gate = "source-not-stable-30fps";
+			gate = targetRate_ == 120 ? "source-not-stable-60fps" : "source-not-stable-30fps";
 		} else if (stableFrames_ < 7) {
 			gate = "warming-up";
 		} else if (attempted_ && !runtime_) {
@@ -165,12 +165,12 @@ public:
 		sequence_ = frame.sequence;
 		vblank_ = frame.vblank;
 		if (!adjacent) {
-			if (stableFrames_) note("history-reset", "Source discontinuity or source rate outside 30 FPS");
+			if (stableFrames_) note("history-reset", "Source discontinuity or source rate does not match the x2 target");
 			stableFrames_ = 0;
 			if (runtime_) lsfg_nx_reset_history(runtime_);
 			return original(queue, present);
 		}
-		// Observe eight real 30 FPS frame intervals before producing extra presents.
+		// Observe eight real source intervals at half the target display rate.
 		if (++stableFrames_ < 8) return original(queue, present);
 		if (!runtime_ && !attempted_) {
 			attempted_ = true;
@@ -191,8 +191,7 @@ public:
 			info.pipeline_cache_path = cache.c_str();
 			info.flow_scale = 0.5f;
 			info.performance_mode = true;
-			assert(multiplier_ == 2 || multiplier_ == 3);
-			info.generated_frame_count = static_cast<uint32_t>(multiplier_ - 1);
+			info.generated_frame_count = 1;
 			char details[120];
 			std::snprintf(details, sizeof(details), "NX local context, FP32, flow scale 0.5, outputs=%u", info.generated_frame_count);
 			note("initializing", details);
@@ -213,11 +212,11 @@ public:
 		}
 		++sourceFrames_;
 		const uint32_t generated = lsfg_nx_generated_count(runtime_);
-		assert(generated <= static_cast<uint32_t>(multiplier_ - 1));
+		assert(generated <= 1);
 		generatedFrames_ += generated;
 		if (sourceFrames_ <= 12 || sourceFrames_ % 120 == 0) {
 			char counters[180];
-			std::snprintf(counters, sizeof(counters), "multiplier=%d sequence=%llu vblank=%d sources=%llu generated=%llu originals=%llu", multiplier_,
+			std::snprintf(counters, sizeof(counters), "x2 target=%d sequence=%llu vblank=%d sources=%llu generated=%llu originals=%llu", targetRate_,
 				static_cast<unsigned long long>(sequence_), vblank_, static_cast<unsigned long long>(sourceFrames_),
 				static_cast<unsigned long long>(generatedFrames_), static_cast<unsigned long long>(originalFrames_ + sourceFrames_));
 			note("present", counters);
@@ -253,9 +252,9 @@ private:
 		gateReason_ = reason;
 		char details[400];
 		std::snprintf(details, sizeof(details),
-			"reason=%s enabled=%d eligible=%d eligibility=%s multiplier=%d refresh=%.1f display-request=%d sequence=%llu previous=%llu vblank=%d delta=%d stable=%u attempted=%d runtime=%d",
+			"reason=%s enabled=%d eligible=%d eligibility=%s x2 target=%d refresh=%.1f display-request=%d sequence=%llu previous=%llu vblank=%d delta=%d stable=%u attempted=%d runtime=%d",
 			reason, frame.enabled, frame.eligible, frame.ineligibleReason ? frame.ineligibleReason : "ready",
-			frame.multiplier, frame.refreshRate, frame.displayFramerateMode,
+			frame.targetRate, frame.refreshRate, frame.displayFramerateMode,
 			static_cast<unsigned long long>(frame.sequence), static_cast<unsigned long long>(sequence_),
 			frame.vblank, frame.vblank - vblank_, stableFrames_, attempted_, runtime_ != nullptr);
 		note("gate", details);
@@ -286,7 +285,7 @@ private:
 	bool displayUnsupported_ = false;
 	double lastGateLog_ = 0.0;
 	std::string gateReason_;
-	int multiplier_ = 0;
+	int targetRate_ = 0;
 	float refreshRate_ = 0.0f;
 	uint64_t sequence_ = 0;
 	int vblank_ = 0;

@@ -50,14 +50,11 @@ VkImageMemoryBarrier imageBarrier(VkImage image,
 
 struct FrameSlot {
 	explicit FrameSlot(const vk::Vulkan& vulkan)
-		: frame(vulkan), intermediate(vulkan), restore(vulkan), completion(vulkan),
-			intermediateAcquired(vulkan), acquired(vulkan) {}
+		: frame(vulkan), restore(vulkan), completion(vulkan), acquired(vulkan) {}
 
 	vk::CommandBuffer frame;
-	vk::CommandBuffer intermediate;
 	vk::CommandBuffer restore;
 	vk::Fence completion;
-	vk::Semaphore intermediateAcquired;
 	vk::Semaphore acquired;
 	bool pending{};
 };
@@ -75,8 +72,8 @@ struct LsfgNxRuntime {
 				!info.shader_dll_path || !*info.shader_dll_path ||
 				!info.pipeline_cache_path || !*info.pipeline_cache_path)
 			throw std::runtime_error("incomplete LSFG create info");
-		if (generatedFrameCount != 1 && generatedFrameCount != 2) {
-			throw std::runtime_error("LSFG game test requires one or two generated frames");
+		if (generatedFrameCount != 1) {
+			throw std::runtime_error("LSFG game test requires one generated frame (x2)");
 		}
 
 
@@ -212,31 +209,6 @@ struct LsfgNxRuntime {
 			queue, info, originalImageIndex, ready.at(originalImageIndex).handle());
 		if (generatedResult != VK_SUCCESS && generatedResult != VK_SUBOPTIMAL_KHR)
 			return generatedResult;
-
-		if (generatedFrameCount == 2) {
-			uint32_t intermediateImageIndex{};
-			const VkResult acquireResult = vulkan->df().AcquireNextImageKHR(
-				vulkan->dev(), swapchain, UINT64_MAX,
-				slot.intermediateAcquired.handle(), VK_NULL_HANDLE, &intermediateImageIndex);
-			if (acquireResult != VK_SUCCESS && acquireResult != VK_SUBOPTIMAL_KHR) {
-				return acquireResult;
-			}
-			if (intermediateImageIndex >= swapchainImages.size()) {
-				throw std::runtime_error("acquired generated-frame image index out of range");
-			}
-			slot.intermediate.begin(*vulkan);
-			recordOutput(slot.intermediate, backend->destinationImage(*context, 1),
-				swapchainImages.at(intermediateImageIndex));
-			slot.intermediate.end(*vulkan);
-			slot.intermediate.submit(*vulkan,
-				{slot.intermediateAcquired.handle()}, VK_NULL_HANDLE, 0,
-				{ready.at(intermediateImageIndex).handle()}, VK_NULL_HANDLE, 0);
-			const VkResult secondResult = presentGenerated(
-				queue, info, intermediateImageIndex, ready.at(intermediateImageIndex).handle());
-			if (secondResult != VK_SUCCESS && secondResult != VK_SUBOPTIMAL_KHR) {
-				return secondResult;
-			}
-		}
 
 		uint32_t restoredImageIndex{};
 		const VkResult acquireResult = vulkan->df().AcquireNextImageKHR(
