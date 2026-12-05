@@ -297,6 +297,10 @@ void BuildGraphicsSettings(SettingsPage *page) {
 	page->Setting(&g_Config.iAndroidFrameGenerationMultiplier)
 		.EnabledFunc([] { return g_Config.iGPUBackend == (int)GPUBackend::VULKAN; })
 		.Hint(SettingText::Raw("×2: 60 Hz display. ×3: 90–120 Hz display. Changing the multiplier resets frame history and counters."));
+	page->Setting(&g_Config.iDisplayFramerateMode)
+		.EnabledFunc([] { return g_Config.iGPUBackend == (int)GPUBackend::VULKAN; })
+		.OnChange([](UI::EventParams &e) { System_Notify(SystemNotification::FORCE_RECREATE_ACTIVITY); })
+		.Hint(SettingText::Raw("For ×3 select Default. Request 60 Hz and Force 60Hz prevent high-refresh testing."));
 #endif
 	// VSync, low latency display
 	// If only one mode is supported (like FIFO on iOS), no need to show the options.
