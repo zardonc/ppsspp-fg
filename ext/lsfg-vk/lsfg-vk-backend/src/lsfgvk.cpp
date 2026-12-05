@@ -268,12 +268,7 @@ namespace {
             auto instanceFuncs = vk::initVulkanInstanceFuncs(
                 device.instance, device.getInstanceProcAddr, false);
             auto deviceFuncs = vk::initVulkanDeviceFuncs(
-                instanceFuncs, device.device,
-#ifdef __ANDROID__
-                false);
-#else
-                true);
-#endif
+                instanceFuncs, device.device, device.enablePresentation);
             return {
                 device.instance, device.device, device.physicalDevice,
                 device.queueFamilyIndex, device.queue, false,

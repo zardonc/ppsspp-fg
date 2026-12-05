@@ -238,7 +238,7 @@ std::string Run(const std::string &dll, const std::string &directory, int output
 	VkQueue queue;
 	vkGetDeviceQueue(owner.device, family, 0, &queue);
 	lsfgvk::backend::BorrowedDevice borrowed{owner.instance, physical, owner.device, family, queue,
-		vkGetInstanceProcAddr, std::nullopt};
+		vkGetInstanceProcAddr, std::nullopt, false};
 	stage("Device created; load shaders and pipelines");
 	lsfgvk::backend::Instance backend(borrowed, dll, false);
 	stage("Backend initialized");

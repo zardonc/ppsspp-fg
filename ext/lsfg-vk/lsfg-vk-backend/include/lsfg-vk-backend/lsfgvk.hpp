@@ -34,6 +34,8 @@ namespace lsfgvk::backend {
         VkQueue queue{};
         PFN_vkGetInstanceProcAddr getInstanceProcAddr{};
         std::optional<std::filesystem::path> pipelineCachePath{};
+        // Compute-only devices do not enable VK_KHR_swapchain.
+        bool enablePresentation{true};
     };
 
     ///

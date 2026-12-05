@@ -1,13 +1,14 @@
 # Android LSFG ×2 游戏测试包
 
-首个游戏包：`arm64-lsfg-game-1` / 104，包名 `org.ppsspp.ppsspp.fgtest`。
+当前游戏包：`arm64-lsfg-game-2` / 105，包名 `org.ppsspp.ppsspp.fgtest`。
+修复首版 Android 借用设备路径未加载交换链呈现函数的问题。
 需要 Android 11+、ARM64、Adreno、Vulkan 1.2、SDR、内置单屏及实际 60 Hz 显示模式。
 本包在游戏的最终合成画面上调用 LSFG。开关默认关闭。
 
 ## 安装和启用
 
-1. 安装 `target/delivery/ppsspp-arm64-lsfg-game.apk`，可覆盖调用版 103，保留已导入的 DLL。
-   不必卸载旧版。使用 adb 时运行 `adb install -r -d APK路径`，确认安装成功及版本 104。
+1. 安装 `target/delivery/ppsspp-arm64-lsfg-game.apk`，可覆盖游戏版 104 或调用版 103，保留已导入的 DLL。
+   不必卸载旧版。使用 adb 时运行 `adb install -r -d APK路径`，确认安装成功及版本 105。
 2. 打开 **PPSSPP Frame Gen Test**。尚未导入时选择自己拥有的 Lossless Scaling 3.2.2
    `Lossless.dll`，校验成功后点击 **Open PPSSPP for game testing**。
 3. 在系统设置中将屏幕设为 60 Hz。在 PPSSPP 的图形设置选择 Vulkan；关闭跳帧、
@@ -17,6 +18,7 @@
 5. 初次建立计算管线可能停顿数秒。PSP 的 FPS 计数仍显示原始游戏帧率，
    不能用它判断插帧是否执行。暂停后查看图形设置里的 **LSFG status**，
    `generated` 大于零说明至少一次生成/原始帧呈现调用已成功返回。
+   仅停留在菜单时不会触发插帧；返回菜单查看的是本会话的累计计数。
 
 DLL 和提取的商业着色器不包含在 APK 中。此包沿用原有 DLL 校验和导入路径。
 
@@ -33,6 +35,12 @@ DLL 和提取的商业着色器不包含在 APK 中。此包沿用原有 DLL 校
 日志含设备/交换链能力、初始化阶段、历史重置，以及间隔输出的 `sources`、`generated`、`originals`。
 这些是成功返回的调用计数，不能证明每张图片都被屏幕显示；显示节奏由本轮真机手动测试验收。
 日志时间为单调时钟，初始化耗时不等于单帧 GPU 插帧耗时。
+
+首版报告已进入 `initializing`，但在 `swapchain entry points are unavailable` 处回退，
+没有 `initialized` 或 `present`，因此确实未生成帧。新版复测同一稳定 30 FPS 场景时，
+请确认导出信息中的应用版本为 105，最新会话日志出现 `initialized`，随后 `present` 中
+`generated` 持续增加。只有 `initialized` 不能证明插帧调用已完成。
+如仍为零或崩溃，导出新日志，并提供游戏名称及测试场景。
 
 ## 实现边界
 
@@ -54,7 +62,7 @@ DLL 和提取的商业着色器不包含在 APK 中。此包沿用原有 DLL 校
 
 ```powershell
 ./gradlew.bat :android:assembleNormalOptimized -PlsfgGame `
-  -PANDROID_VERSION_CODE=104 -PANDROID_VERSION_NAME=arm64-lsfg-game-1
+  -PANDROID_VERSION_CODE=105 -PANDROID_VERSION_NAME=arm64-lsfg-game-2
 ```
 
 该选项同时启用既有计算测试和 DLL 导入入口，ABI 限定为 `arm64-v8a`。
