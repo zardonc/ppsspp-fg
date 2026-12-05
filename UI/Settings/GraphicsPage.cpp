@@ -291,12 +291,12 @@ void BuildGraphicsSettings(SettingsPage *page) {
 
 #ifdef PPSSPP_LSFG_GAME
 	page->Info(SettingText::Raw("LSFG status"), AndroidLSFG_GetStatus());
-	page->Bool(&g_Config.bAndroidFrameGeneration, SettingText::Raw("LSFG (30 FPS game test)"))
+	page->Bool(&g_Config.bAndroidFrameGeneration, SettingText::Raw("Enable LSFG"))
 		.EnabledFunc([] { return g_Config.iGPUBackend == (int)GPUBackend::VULKAN; })
-		.Hint(SettingText::Raw("Import Lossless.dll with Frame Gen Test. Disable frame skipping and duplicate frames."));
+		.Hint(SettingText::Raw("Enable frame generation for stable 30 FPS games. Import Lossless.dll with Frame Gen Test. Disable frame skipping and duplicate frames."));
 	page->Setting(&g_Config.iAndroidFrameGenerationMultiplier)
-		.EnabledFunc([] { return g_Config.iGPUBackend == (int)GPUBackend::VULKAN; })
-		.Hint(SettingText::Raw("×2: 60 Hz display. ×3: 90–120 Hz display. Changing the multiplier resets frame history and counters."));
+		.EnabledFunc([] { return g_Config.iGPUBackend == (int)GPUBackend::VULKAN && g_Config.bAndroidFrameGeneration; })
+		.Hint(SettingText::Raw("Enable LSFG first. ×2: 60 Hz display. ×3: 90 Hz or higher. Changing the multiplier resets frame history and counters."));
 	page->Setting(&g_Config.iDisplayFramerateMode)
 		.EnabledFunc([] { return g_Config.iGPUBackend == (int)GPUBackend::VULKAN; })
 		.OnChange([](UI::EventParams &e) { System_Notify(SystemNotification::FORCE_RECREATE_ACTIVITY); })

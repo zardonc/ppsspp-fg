@@ -21,6 +21,8 @@ struct AndroidLSFGFrame {
 	int vblank = 0;
 	float refreshRate = 0.0f;
 	int multiplier = 2;
+	const char *ineligibleReason = "no-frame-metadata";
+	int displayFramerateMode = 0;
 };
 
 void AndroidLSFG_SetFrame(const AndroidLSFGFrame &frame);

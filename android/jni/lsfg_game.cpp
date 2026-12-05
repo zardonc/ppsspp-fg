@@ -48,6 +48,7 @@ public:
 		attempted_ = false;
 		sequence_ = 0;
 		stableFrames_ = 0;
+		lastGateLog_ = 0.0;
 		extent_ = vulkan->GetRealSwapchainExtent();
 		format_ = vulkan->GetRealSwapchainFormat();
 		uint32_t count = 0;
@@ -114,17 +115,39 @@ public:
 			sourceFrames_ = generatedFrames_ = originalFrames_ = 0;
 			multiplier_ = frame.multiplier;
 			refreshRate_ = frame.refreshRate;
+			lastGateLog_ = 0.0;
 			char mode[80];
 			std::snprintf(mode, sizeof(mode), "multiplier=%d refresh=%.1f", multiplier_, refreshRate_);
 			note("mode", mode);
 		}
 		const bool refreshSupported = (frame.multiplier == 2 && frame.refreshRate >= 59.0f && frame.refreshRate <= 61.0f) ||
-			(frame.multiplier == 3 && frame.refreshRate >= 89.0f && frame.refreshRate <= 121.0f);
+			(frame.multiplier == 3 && frame.refreshRate >= 89.0f);
 		if (frame.enabled && !refreshSupported && !displayUnsupported_) {
-			note("fallback", "Supported modes: ×2 at 60 Hz, ×3 at 90–120 Hz");
+			note("fallback", "Supported modes: x2 at 60 Hz, x3 at 90 Hz or higher; select Default framerate mode");
 		}
 		displayUnsupported_ = frame.enabled && !refreshSupported;
 		const bool requested = frame.enabled && frame.eligible && refreshSupported;
+		const bool adjacent = sequence_ && frame.sequence == sequence_ + 1 && frame.vblank - vblank_ == 2;
+		assert(frame.eligible == (frame.ineligibleReason == nullptr));
+		const char *gate = "ready";
+		if (!compatible_) {
+			gate = "unsupported-device";
+		} else if (!frame.enabled) {
+			gate = "disabled";
+		} else if (!refreshSupported) {
+			gate = "unsupported-refresh-rate";
+		} else if (!frame.eligible) {
+			gate = frame.ineligibleReason;
+		} else if (frame.sequence == sequence_) {
+			gate = "duplicate-present";
+		} else if (!adjacent) {
+			gate = "source-not-stable-30fps";
+		} else if (stableFrames_ < 7) {
+			gate = "warming-up";
+		} else if (attempted_ && !runtime_) {
+			gate = "initialization-failed";
+		}
+		noteGate(gate, frame);
 		if (!compatible_ || !requested) {
 			if (sequence_) {
 				note("history-reset", "Disabled, menu, paused, fast forward, duplicate render or display mode");
@@ -139,7 +162,6 @@ public:
 			return original(queue, present);
 		}
 		if (frame.sequence == sequence_) return original(queue, present);
-		const bool adjacent = sequence_ && frame.sequence == sequence_ + 1 && frame.vblank - vblank_ == 2;
 		sequence_ = frame.sequence;
 		vblank_ = frame.vblank;
 		if (!adjacent) {
@@ -219,6 +241,25 @@ private:
 		lsfg_nx_destroy(runtime_);
 		runtime_ = nullptr;
 	}
+	void noteGate(const char *reason, const AndroidLSFGFrame &frame) {
+		timespec now{};
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		const double seconds = now.tv_sec + now.tv_nsec / 1e9;
+		const double elapsed = seconds - lastGateLog_;
+		if (elapsed < 1.0 || (gateReason_ == reason && elapsed < 5.0)) {
+			return;
+		}
+		lastGateLog_ = seconds;
+		gateReason_ = reason;
+		char details[400];
+		std::snprintf(details, sizeof(details),
+			"reason=%s enabled=%d eligible=%d eligibility=%s multiplier=%d refresh=%.1f display-request=%d sequence=%llu previous=%llu vblank=%d delta=%d stable=%u attempted=%d runtime=%d",
+			reason, frame.enabled, frame.eligible, frame.ineligibleReason ? frame.ineligibleReason : "ready",
+			frame.multiplier, frame.refreshRate, frame.displayFramerateMode,
+			static_cast<unsigned long long>(frame.sequence), static_cast<unsigned long long>(sequence_),
+			frame.vblank, frame.vblank - vblank_, stableFrames_, attempted_, runtime_ != nullptr);
+		note("gate", details);
+	}
 	void note(const char *event, const char *message) {
 		{
 			std::lock_guard lock(frameMutex);
@@ -243,6 +284,8 @@ private:
 	bool compatible_ = false;
 	bool attempted_ = false;
 	bool displayUnsupported_ = false;
+	double lastGateLog_ = 0.0;
+	std::string gateReason_;
 	int multiplier_ = 0;
 	float refreshRate_ = 0.0f;
 	uint64_t sequence_ = 0;

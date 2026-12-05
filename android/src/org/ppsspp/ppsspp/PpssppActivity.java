@@ -145,8 +145,11 @@ public class PpssppActivity extends AppCompatActivity implements SensorEventList
 
 		@Override
 		public void onDisplayChanged(int displayId) {
-			// The device's own screen changes all the time (refresh rate).
-			if (displayId != Display.DEFAULT_DISPLAY) {
+			if (displayId == Display.DEFAULT_DISPLAY) {
+				if (surfaceManager != null) {
+					surfaceManager.updateDisplayMeasurements();
+				}
+			} else {
 				updateExternalDisplay();
 			}
 		}

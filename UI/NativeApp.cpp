@@ -1559,12 +1559,27 @@ void NativeFrame(GraphicsContext *graphicsContext) {
 		ui_draw2d.PopDrawMatrix();
 #ifdef PPSSPP_LSFG_GAME
 		const uint64_t sequence = DisplayGetActualFlipSequence();
-		const bool eligible = GetUIState() == UISTATE_INGAME && PSP_IsInited() && sequence != sourceBefore &&
-			__DisplayGetFrameTimingLimit() == 60 && !SaveState::IsBusy() && !IsVREnabled() &&
-			g_Config.iFrameSkip == 0 && !g_Config.bAutoFrameSkip && !g_Config.bRenderDuplicateFrames &&
-			!g_Config.bShaderChainRequires60FPS && System_GetPropertyInt(SYSPROP_DISPLAY_COUNT) <= 1;
-		AndroidLSFG_SetFrame({g_Config.bAndroidFrameGeneration, eligible, sequence, __DisplayGetNumVblanks(),
-			System_GetPropertyFloat(SYSPROP_DISPLAY_REFRESH_RATE), g_Config.iAndroidFrameGenerationMultiplier});
+		const char *ineligibleReason = nullptr;
+		if (GetUIState() != UISTATE_INGAME || !PSP_IsInited()) {
+			ineligibleReason = "menu-or-game-not-running";
+		} else if (sequence == sourceBefore) {
+			ineligibleReason = "no-new-game-frame";
+		} else if (__DisplayGetFrameTimingLimit() != 60) {
+			ineligibleReason = "speed-limit-not-normal";
+		} else if (SaveState::IsBusy()) {
+			ineligibleReason = "savestate-busy";
+		} else if (IsVREnabled()) {
+			ineligibleReason = "vr-enabled";
+		} else if (g_Config.iFrameSkip != 0 || g_Config.bAutoFrameSkip) {
+			ineligibleReason = "frame-skipping-enabled";
+		} else if (g_Config.bRenderDuplicateFrames || g_Config.bShaderChainRequires60FPS) {
+			ineligibleReason = "duplicate-rendering-enabled";
+		} else if (System_GetPropertyInt(SYSPROP_DISPLAY_COUNT) > 1) {
+			ineligibleReason = "multiple-displays";
+		}
+		AndroidLSFG_SetFrame({g_Config.bAndroidFrameGeneration, ineligibleReason == nullptr, sequence, __DisplayGetNumVblanks(),
+			System_GetPropertyFloat(SYSPROP_DISPLAY_REFRESH_RATE), g_Config.iAndroidFrameGenerationMultiplier,
+			ineligibleReason, g_Config.iDisplayFramerateMode});
 #endif
 	}
 	g_draw->EndFrame();
