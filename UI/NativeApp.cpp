@@ -1564,7 +1564,7 @@ void NativeFrame(GraphicsContext *graphicsContext) {
 			g_Config.iFrameSkip == 0 && !g_Config.bAutoFrameSkip && !g_Config.bRenderDuplicateFrames &&
 			!g_Config.bShaderChainRequires60FPS && System_GetPropertyInt(SYSPROP_DISPLAY_COUNT) <= 1;
 		AndroidLSFG_SetFrame({g_Config.bAndroidFrameGeneration, eligible, sequence, __DisplayGetNumVblanks(),
-			System_GetPropertyFloat(SYSPROP_DISPLAY_REFRESH_RATE)});
+			System_GetPropertyFloat(SYSPROP_DISPLAY_REFRESH_RATE), g_Config.iAndroidFrameGenerationMultiplier});
 #endif
 	}
 	g_draw->EndFrame();

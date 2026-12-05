@@ -15,6 +15,7 @@ extern const char *PPSSPP_GIT_VERSION;
 
 #include <android/log.h>
 #include <cassert>
+#include <cmath>
 #include <cstdio>
 #include <deque>
 #include <mutex>
@@ -105,7 +106,25 @@ public:
 		present.waitSemaphoreCount = 1;
 		present.pWaitSemaphores = &semaphore;
 		assert(index < images_.size());
-		const bool requested = frame.enabled && frame.eligible && frame.refreshRate >= 59.0f && frame.refreshRate <= 61.0f;
+		if (frame.multiplier != multiplier_ || std::abs(frame.refreshRate - refreshRate_) > 1.0f) {
+			resetRuntime();
+			attempted_ = false;
+			sequence_ = 0;
+			stableFrames_ = 0;
+			sourceFrames_ = generatedFrames_ = originalFrames_ = 0;
+			multiplier_ = frame.multiplier;
+			refreshRate_ = frame.refreshRate;
+			char mode[80];
+			std::snprintf(mode, sizeof(mode), "multiplier=%d refresh=%.1f", multiplier_, refreshRate_);
+			note("mode", mode);
+		}
+		const bool refreshSupported = (frame.multiplier == 2 && frame.refreshRate >= 59.0f && frame.refreshRate <= 61.0f) ||
+			(frame.multiplier == 3 && frame.refreshRate >= 89.0f && frame.refreshRate <= 121.0f);
+		if (frame.enabled && !refreshSupported && !displayUnsupported_) {
+			note("fallback", "Supported modes: ×2 at 60 Hz, ×3 at 90–120 Hz");
+		}
+		displayUnsupported_ = frame.enabled && !refreshSupported;
+		const bool requested = frame.enabled && frame.eligible && refreshSupported;
 		if (!compatible_ || !requested) {
 			if (sequence_) {
 				note("history-reset", "Disabled, menu, paused, fast forward, duplicate render or display mode");
@@ -150,7 +169,11 @@ public:
 			info.pipeline_cache_path = cache.c_str();
 			info.flow_scale = 0.5f;
 			info.performance_mode = true;
-			note("initializing", "NX local context, FP32, flow scale 0.5, one output");
+			assert(multiplier_ == 2 || multiplier_ == 3);
+			info.generated_frame_count = static_cast<uint32_t>(multiplier_ - 1);
+			char details[120];
+			std::snprintf(details, sizeof(details), "NX local context, FP32, flow scale 0.5, outputs=%u", info.generated_frame_count);
+			note("initializing", details);
 			runtime_ = lsfg_nx_create(&info);
 			note(runtime_ ? "initialized" : "fallback", runtime_ ? "NX seed slot 1, current slots 0/1" : lsfg_nx_last_error());
 		}
@@ -167,10 +190,12 @@ public:
 			return result;
 		}
 		++sourceFrames_;
-		if (lsfg_nx_generated(runtime_)) ++generatedFrames_;
+		const uint32_t generated = lsfg_nx_generated_count(runtime_);
+		assert(generated <= static_cast<uint32_t>(multiplier_ - 1));
+		generatedFrames_ += generated;
 		if (sourceFrames_ <= 12 || sourceFrames_ % 120 == 0) {
 			char counters[180];
-			std::snprintf(counters, sizeof(counters), "sequence=%llu vblank=%d sources=%llu generated=%llu originals=%llu",
+			std::snprintf(counters, sizeof(counters), "multiplier=%d sequence=%llu vblank=%d sources=%llu generated=%llu originals=%llu", multiplier_,
 				static_cast<unsigned long long>(sequence_), vblank_, static_cast<unsigned long long>(sourceFrames_),
 				static_cast<unsigned long long>(generatedFrames_), static_cast<unsigned long long>(originalFrames_ + sourceFrames_));
 			note("present", counters);
@@ -217,6 +242,9 @@ private:
 	LsfgNxRuntime *runtime_ = nullptr;
 	bool compatible_ = false;
 	bool attempted_ = false;
+	bool displayUnsupported_ = false;
+	int multiplier_ = 0;
+	float refreshRate_ = 0.0f;
 	uint64_t sequence_ = 0;
 	int vblank_ = 0;
 	unsigned stableFrames_ = 0;

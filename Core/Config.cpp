@@ -929,6 +929,10 @@ static constexpr const char *frameSkipNames[] = { "Off", "1", "2", "3", "4" };
 static constexpr const char *skipGPUReadbackModeNames[] = { "No", "Skip", "Copy to texture" };
 static constexpr const char *depthRasterModeNames[] = { "Auto", "Low", "Off", "Always on" };
 static constexpr const char *frameRateLimit30Names[] = { "Auto", "Always", "Off" };
+#ifdef PPSSPP_LSFG_GAME
+static constexpr const char *androidFrameGenerationMultiplierNames[] = { "×2", "×3" };
+#endif
+
 static constexpr const char *bloomHackNames[] = { "Off", "Safe", "Balanced", "Aggressive" };
 static constexpr const char *inflightFramesNames[] = { "No buffer", "Up to 1", "Up to 2" };
 static constexpr const char *texScalingTypeNames[] = { "xBRZ", "Hybrid", "Bicubic", "Hybrid + Bicubic" };
@@ -1056,6 +1060,8 @@ static constexpr ConfigSetting graphicsSettings[] = {
 		.Label(I18NCat::GRAPHICS, "VSync"),
 #ifdef PPSSPP_LSFG_GAME
 	ConfigSetting("AndroidFrameGeneration", SETTING(g_Config, bAndroidFrameGeneration), false, CfgFlag::PER_GAME),
+	ConfigSetting("AndroidFrameGenerationMultiplier", SETTING(g_Config, iAndroidFrameGenerationMultiplier), 2, CfgFlag::PER_GAME)
+		.Label(I18NCat::NONE, "LSFG multiplier").Choices(androidFrameGenerationMultiplierNames, 2),
 #endif
 	ConfigSetting("LowLatencyPresent", SETTING(g_Config, bLowLatencyPresent), false, CfgFlag::PER_GAME)
 		.Label(I18NCat::GRAPHICS, "Low latency display"),

@@ -58,7 +58,7 @@ public class LsfgTestActivity extends ComponentActivity {
 		int padding = (int) (16 * getResources().getDisplayMetrics().density);
 		layout.setPadding(padding, padding, padding, padding);
 		TextView instructions = new TextView(this);
-		instructions.setText("ARM64 LSFG compatibility test\nThis first probe accepts the offline-verified Lossless Scaling 3.2.2 FP32 shader set. Select Lossless.dll, then run ×2 or ×3. The standalone buttons test GPU computation. Game test builds add LSFG x2 in Graphics settings. Run diagnostics to repeat ×2 and ×3 twice. Call success checks DLL resources, source uploads, GPU completion and output count. Image differences and jelly artifacts are recorded for visual review. Export before starting another run. After a crash, reopen and export the partial report without rerunning.");
+		instructions.setText("ARM64 LSFG compatibility test\nThis first probe accepts the offline-verified Lossless Scaling 3.2.2 FP32 shader set. Select Lossless.dll, then run ×2 or ×3. The standalone buttons test GPU computation. Game test builds add LSFG with x2/x3 selection in Graphics settings. x2 uses a 60 Hz display; x3 uses 90–120 Hz. Run diagnostics to repeat ×2 and ×3 twice. Call success checks DLL resources, source uploads, GPU completion and output count. Image differences and jelly artifacts are recorded for visual review. Export before starting another run. After a crash, reopen and export the partial report without rerunning.");
 		layout.addView(instructions);
 		if (Build.VERSION.SDK_INT < 30 || !java.util.Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a")) {
 			instructions.append("\nRequires Android 11+ and arm64-v8a.");

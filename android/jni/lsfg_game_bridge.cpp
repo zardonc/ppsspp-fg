@@ -50,11 +50,14 @@ VkImageMemoryBarrier imageBarrier(VkImage image,
 
 struct FrameSlot {
 	explicit FrameSlot(const vk::Vulkan& vulkan)
-		: frame(vulkan), restore(vulkan), completion(vulkan), acquired(vulkan) {}
+		: frame(vulkan), intermediate(vulkan), restore(vulkan), completion(vulkan),
+			intermediateAcquired(vulkan), acquired(vulkan) {}
 
 	vk::CommandBuffer frame;
+	vk::CommandBuffer intermediate;
 	vk::CommandBuffer restore;
 	vk::Fence completion;
+	vk::Semaphore intermediateAcquired;
 	vk::Semaphore acquired;
 	bool pending{};
 };
@@ -63,7 +66,7 @@ struct FrameSlot {
 
 struct LsfgNxRuntime {
 	explicit LsfgNxRuntime(const LsfgNxCreateInfo& info)
-		: swapchain(info.swapchain), extent(info.extent) {
+		: swapchain(info.swapchain), extent(info.extent), generatedFrameCount(info.generated_frame_count) {
 		if (!info.instance || !info.physical_device || !info.device || !info.queue ||
 				info.queue_family_index == VK_QUEUE_FAMILY_IGNORED ||
 				!info.get_instance_proc_addr || !info.swapchain ||
@@ -72,6 +75,9 @@ struct LsfgNxRuntime {
 				!info.shader_dll_path || !*info.shader_dll_path ||
 				!info.pipeline_cache_path || !*info.pipeline_cache_path)
 			throw std::runtime_error("incomplete LSFG create info");
+		if (generatedFrameCount != 1 && generatedFrameCount != 2) {
+			throw std::runtime_error("LSFG game test requires one or two generated frames");
+		}
 
 
 		swapchainImages.assign(info.swapchain_images,
@@ -100,7 +106,7 @@ struct LsfgNxRuntime {
 			std::max(32U, static_cast<uint32_t>(extent.height * scale))};
 		context = &backend->openLocalContext(
 			workExtent.width, workExtent.height,
-			false, 1.0F / flowScale, info.performance_mode, 1,
+			false, 1.0F / flowScale, info.performance_mode, generatedFrameCount,
 			VK_QUEUE_FAMILY_IGNORED);
 		vulkan = &backend->vulkan();
 
@@ -145,7 +151,7 @@ struct LsfgNxRuntime {
 		if (originalImageIndex >= swapchainImages.size())
 			throw std::runtime_error("swapchain image index out of range");
 
-		generated = false;
+		generatedCount = 0;
 		submitted = false;
 		FrameSlot& slot = prepareSlot();
 
@@ -207,6 +213,31 @@ struct LsfgNxRuntime {
 		if (generatedResult != VK_SUCCESS && generatedResult != VK_SUBOPTIMAL_KHR)
 			return generatedResult;
 
+		if (generatedFrameCount == 2) {
+			uint32_t intermediateImageIndex{};
+			const VkResult acquireResult = vulkan->df().AcquireNextImageKHR(
+				vulkan->dev(), swapchain, UINT64_MAX,
+				slot.intermediateAcquired.handle(), VK_NULL_HANDLE, &intermediateImageIndex);
+			if (acquireResult != VK_SUCCESS && acquireResult != VK_SUBOPTIMAL_KHR) {
+				return acquireResult;
+			}
+			if (intermediateImageIndex >= swapchainImages.size()) {
+				throw std::runtime_error("acquired generated-frame image index out of range");
+			}
+			slot.intermediate.begin(*vulkan);
+			recordOutput(slot.intermediate, backend->destinationImage(*context, 1),
+				swapchainImages.at(intermediateImageIndex));
+			slot.intermediate.end(*vulkan);
+			slot.intermediate.submit(*vulkan,
+				{slot.intermediateAcquired.handle()}, VK_NULL_HANDLE, 0,
+				{ready.at(intermediateImageIndex).handle()}, VK_NULL_HANDLE, 0);
+			const VkResult secondResult = presentGenerated(
+				queue, info, intermediateImageIndex, ready.at(intermediateImageIndex).handle());
+			if (secondResult != VK_SUCCESS && secondResult != VK_SUBOPTIMAL_KHR) {
+				return secondResult;
+			}
+		}
+
 		uint32_t restoredImageIndex{};
 		const VkResult acquireResult = vulkan->df().AcquireNextImageKHR(
 			vulkan->dev(), swapchain, UINT64_MAX,
@@ -228,12 +259,12 @@ struct LsfgNxRuntime {
 
 		const VkResult originalResult = presentOriginal(
 			queue, info, restoredImageIndex, ready.at(restoredImageIndex).handle(), false);
-		generated = true;
+		generatedCount = generatedFrameCount;
 		++realFrameIndex;
 		return originalResult;
 	}
 
-	bool generated = false;
+	uint32_t generatedCount = 0;
 	bool submitted = false;
 private:
 	void copy(const vk::CommandBuffer& command, const std::vector<vk::Barrier>& before,
@@ -303,9 +334,10 @@ private:
 				imageBarrier(generatedImage,
 					VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
 					VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL),
+				// Acquired images may never have been presented; discard their old contents.
 				imageBarrier(swapchainImage,
-					VK_ACCESS_MEMORY_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
-					VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
+					0, VK_ACCESS_TRANSFER_WRITE_BIT,
+					VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
 			},
 			{generatedImage, swapchainImage}, workExtent, extent,
 			{
@@ -364,6 +396,7 @@ private:
 	VkSwapchainKHR swapchain{};
 	VkExtent2D extent{};
 	VkExtent2D workExtent{};
+	const uint32_t generatedFrameCount;
 	PFN_vkCmdBlitImage blit{};
 	std::unique_ptr<vk::Image> originalImage;
 	bool originalInitialized = false;
@@ -396,7 +429,7 @@ extern "C" LsfgNxRuntime *lsfg_nx_create(const LsfgNxCreateInfo *info) {
 }
 
 extern "C" const char *lsfg_nx_last_error() { return lastError.c_str(); }
-extern "C" bool lsfg_nx_generated(LsfgNxRuntime *runtime) { return runtime && runtime->generated; }
+extern "C" uint32_t lsfg_nx_generated_count(LsfgNxRuntime *runtime) { return runtime ? runtime->generatedCount : 0; }
 extern "C" void lsfg_nx_destroy(LsfgNxRuntime *runtime) {
 	delete runtime;
 }

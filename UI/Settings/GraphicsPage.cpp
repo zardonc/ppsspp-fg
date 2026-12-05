@@ -291,9 +291,12 @@ void BuildGraphicsSettings(SettingsPage *page) {
 
 #ifdef PPSSPP_LSFG_GAME
 	page->Info(SettingText::Raw("LSFG status"), AndroidLSFG_GetStatus());
-	page->Bool(&g_Config.bAndroidFrameGeneration, SettingText::Raw("LSFG ×2 (30 FPS game test)"))
+	page->Bool(&g_Config.bAndroidFrameGeneration, SettingText::Raw("LSFG (30 FPS game test)"))
 		.EnabledFunc([] { return g_Config.iGPUBackend == (int)GPUBackend::VULKAN; })
-		.Hint(SettingText::Raw("Import Lossless.dll with Frame Gen Test. Use a 60 Hz display; disable frame skipping and duplicate frames."));
+		.Hint(SettingText::Raw("Import Lossless.dll with Frame Gen Test. Disable frame skipping and duplicate frames."));
+	page->Setting(&g_Config.iAndroidFrameGenerationMultiplier)
+		.EnabledFunc([] { return g_Config.iGPUBackend == (int)GPUBackend::VULKAN; })
+		.Hint(SettingText::Raw("×2: 60 Hz display. ×3: 90–120 Hz display. Changing the multiplier resets frame history and counters."));
 #endif
 	// VSync, low latency display
 	// If only one mode is supported (like FIFO on iOS), no need to show the options.

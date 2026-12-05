@@ -29,11 +29,12 @@ typedef struct LsfgNxCreateInfo {
 	const char *pipeline_cache_path;
 	float flow_scale;
 	bool performance_mode;
+	uint32_t generated_frame_count;
 } LsfgNxCreateInfo;
 
 LsfgNxRuntime *lsfg_nx_create(const LsfgNxCreateInfo *info);
 const char *lsfg_nx_last_error();
-bool lsfg_nx_generated(LsfgNxRuntime *runtime);
+uint32_t lsfg_nx_generated_count(LsfgNxRuntime *runtime);
 void lsfg_nx_destroy(LsfgNxRuntime *runtime);
 void lsfg_nx_reset_history(LsfgNxRuntime *runtime);
 

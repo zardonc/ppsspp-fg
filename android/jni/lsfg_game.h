@@ -20,6 +20,7 @@ struct AndroidLSFGFrame {
 	uint64_t sequence = 0;
 	int vblank = 0;
 	float refreshRate = 0.0f;
+	int multiplier = 2;
 };
 
 void AndroidLSFG_SetFrame(const AndroidLSFGFrame &frame);
