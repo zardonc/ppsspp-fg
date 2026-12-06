@@ -6,12 +6,27 @@ Report fork-specific bugs and submit contributions to [zardonc/ppsspp-fg](https:
 
 ## Using frame generation
 
-Requires Android 11+, ARM64, an Adreno GPU, Vulkan 1.2, and an SDR single-display setup. This fork uses the PPSSPP-NX LSFG integration, with its source attribution recorded in [the backend notice](ext/lsfg-vk/README.ppsspp.md).
+### What you need
 
-1. Select **Vulkan** in **Settings → Graphics**.
-2. Choose **Select Lossless.dll...** and import your own compatible DLL. Only the verified Lossless Scaling 3.2.2 FP32 shader set is accepted. Import runs in the background, validates the file, and preserves the previous DLL on failure. No commercial DLL or extracted shaders are bundled.
-3. A verified DLL shows **Selected** beside **Select Lossless.dll...**. Until validation succeeds, **Enable LSFG** and **LSFG 120 Hz** are disabled and frame generation cannot run, including with previously saved enabled settings. Failed imports preserve the previous file but keep LSFG blocked until a valid DLL is selected. Errors appear as inline status, without prompts. Return to PPSSPP and enable **Enable LSFG**.
-4. For stable 60 FPS games, enable **LSFG 120 Hz (60 FPS games)** for fixed ×2 generation targeting 120 Hz. For 30 FPS games, disable that option to target 60 Hz. A 30 FPS game does not become 120 FPS in the 120 Hz mode; it falls back to original frames. Disable frame skipping and duplicate frames.
+- An Android APK built with frame generation enabled (`-PlsfgGame`).
+- **Your own copy of Lossless Scaling and a compatible `Lossless.dll` from that installation.** You must obtain and prepare these yourself. This fork does not include Lossless Scaling, its DLL, or extracted commercial shaders. Only the verified Lossless Scaling **3.2.2 FP32 shader set** is currently accepted; DLLs with a different shader set will fail validation.
+- Android 11+, ARM64, an Adreno GPU, Vulkan 1.2, and an SDR single-display setup. The device and Android system must allow the selected 60 or 120 Hz display mode.
+
+This fork uses the PPSSPP-NX LSFG integration, with source attribution recorded in [the backend notice](ext/lsfg-vk/README.ppsspp.md).
+
+### Setup
+
+1. Copy your compatible `Lossless.dll` to a location accessible to the Android system file picker.
+2. Open **Settings → Graphics** and select **Vulkan** as the graphics backend.
+3. Choose **Select Lossless.dll...**, then select the copied DLL. Import and validation run in the background.
+4. Wait until **Selected** appears beside the menu item, then return to PPSSPP and enable **Enable LSFG**.
+5. Choose the mode that matches the game's original frame rate:
+   - Stable **60 FPS** game: enable **LSFG 120 Hz (60 FPS games)** for fixed ×2 generation targeting **120 Hz**.
+   - Stable **30 FPS** game: disable **LSFG 120 Hz (60 FPS games)** for fixed ×2 generation targeting **60 Hz**. A 30 FPS game does not become 120 FPS in the 120 Hz mode; it falls back to original frames.
+6. Disable frame skipping, automatic frame skipping, and duplicate frames. Allow the app to use the matching display refresh rate in Android's system settings; power-saving restrictions may prevent it.
+7. Start or resume the game. To turn frame generation off, disable **Enable LSFG**.
+
+Until a valid DLL is selected, **Enable LSFG** and **LSFG 120 Hz** are greyed out and frame generation is blocked, including with previously saved enabled settings. Validation failures show an inline error without prompts. A failed import preserves the previous DLL but keeps LSFG blocked until a valid compatible DLL is reselected.
 
 The app requests the matching display refresh rate; Android must allow it. Unsupported display modes or unstable source rates fall back to original frames. Generated frames use a maximum compute edge of 960 pixels and can show interpolation artifacts. Existing device reports verify successful generation and presentation calls, but physical display cadence, input latency, and thermal behavior remain unmeasured.
 
