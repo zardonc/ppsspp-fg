@@ -30,6 +30,9 @@
 #include "Common/UI/ScreenManager.h"
 #include "Common/UI/View.h"
 #include "Core/Config.h"
+#ifdef PPSSPP_LSFG_GAME
+#include "android/jni/lsfg_game.h"
+#endif
 #include "Core/ConfigValues.h"
 #include "Core/Instance.h"
 #include "Core/KeyMap.h"
@@ -286,6 +289,17 @@ void BuildGraphicsSettings(SettingsPage *page) {
 #endif
 	}
 
+#ifdef PPSSPP_LSFG_GAME
+	page->Custom(SettingText::Raw("Select Lossless.dll..."), [](UI::ViewGroup *parent) {
+		auto *choice = parent->Add(new UI::ChoiceWithCallbackValueDisplay("Select Lossless.dll...", AndroidLSFG_GetDLLStatus));
+		choice->OnClick.Add([](UI::EventParams &) { AndroidLSFG_SelectDLL(); });
+		return choice;
+	});
+	page->Bool(&g_Config.bAndroidFrameGeneration, SettingText::Raw("Enable LSFG"))
+		.EnabledFunc([] { return AndroidLSFG_IsDLLValid() && g_Config.iGPUBackend == (int)GPUBackend::VULKAN; });
+	page->Setting(&g_Config.bAndroidFrameGeneration120Hz)
+		.EnabledFunc([] { return AndroidLSFG_IsDLLValid() && g_Config.iGPUBackend == (int)GPUBackend::VULKAN && g_Config.bAndroidFrameGeneration; });
+#endif
 	// VSync, low latency display
 	// If only one mode is supported (like FIFO on iOS), no need to show the options.
 	if (CountSetBits((u32)draw->GetDeviceCaps().presentModesSupported) > 1) {

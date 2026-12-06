@@ -315,6 +315,9 @@ public:
 
 	struct AllPhysicalDeviceFeatures {
 		VkPhysicalDeviceFeatures standard;
+#ifdef PPSSPP_LSFG_GAME
+		VkPhysicalDeviceTimelineSemaphoreFeatures timelineSemaphore;
+#endif
 		VkPhysicalDeviceMultiviewFeatures multiview;
 		VkPhysicalDevicePresentWaitFeaturesKHR presentWait;
 		VkPhysicalDevicePresentIdFeaturesKHR presentId;
@@ -405,6 +408,11 @@ public:
 	}
 
 	VkSwapchainKHR GetSwapchain() const { return swapchain_; }
+#ifdef PPSSPP_LSFG_GAME
+	VkExtent2D GetRealSwapchainExtent() const { return swapChainExtent_; }
+	VkFormat GetRealSwapchainFormat() const { return swapchainFormat_; }
+	bool LSFGSwapchainCompatible() const { return lsfgSwapchainCompatible_; }
+#endif
 	VkFormat GetSwapchainFormat() const { return presentation_ ? presentation_->GetFormat() : swapchainFormat_; }
 	bool IsSwapchainInited() const { return swapchainInited_; }
 	// True when we chose a pre-transform that doesn't match the surface's current one (we refuse 270
@@ -535,6 +543,9 @@ private:
 	VkDevice device_ = VK_NULL_HANDLE;
 	VkQueue gfx_queue_ = VK_NULL_HANDLE;
 	VkSurfaceKHR surface_ = VK_NULL_HANDLE;
+#ifdef PPSSPP_LSFG_GAME
+	bool lsfgSwapchainCompatible_ = false;
+#endif
 	u32 vulkanInstanceApiVersion_ = 0;
 	u32 vulkanDeviceApiVersion_ = 0;
 

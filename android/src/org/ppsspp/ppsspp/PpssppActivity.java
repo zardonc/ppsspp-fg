@@ -104,6 +104,8 @@ public class PpssppActivity extends AppCompatActivity implements SensorEventList
 
 	// The surface we hand to the native render loop thread, for both OpenGL and Vulkan.
 	private NativeSurfaceView mSurfaceView;
+	private boolean lsfgDisplayRateApplied;
+	private LsfgTestActivity.TestModel lsfgDLLModel;
 	// Which bars updateSystemUiVisibility hid. Before Android 11, the insets don't tell us: decorFitsSystemWindows(false)
 	// sets LAYOUT_STABLE, so they keep the space of hidden bars.
 	private boolean statusBarsHidden = false;
@@ -145,8 +147,11 @@ public class PpssppActivity extends AppCompatActivity implements SensorEventList
 
 		@Override
 		public void onDisplayChanged(int displayId) {
-			// The device's own screen changes all the time (refresh rate).
-			if (displayId != Display.DEFAULT_DISPLAY) {
+			if (displayId == Display.DEFAULT_DISPLAY) {
+				if (surfaceManager != null) {
+					surfaceManager.updateDisplayMeasurements();
+				}
+			} else {
 				updateExternalDisplay();
 			}
 		}
@@ -928,6 +933,36 @@ public class PpssppActivity extends AppCompatActivity implements SensorEventList
 		if (surface != null) {
 			try {
 				int method = NativeApp.getDisplayFramerateMode();
+				float lsfgRate = NativeApp.getLSFGDisplayRate();
+				if (lsfgRate == 0.0f && lsfgDisplayRateApplied) {
+					WindowManager.LayoutParams attributes = getWindow().getAttributes();
+					attributes.preferredDisplayModeId = 0;
+					attributes.preferredRefreshRate = 0.0f;
+					getWindow().setAttributes(attributes);
+					surface.setFrameRate(0.0f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+					lsfgDisplayRateApplied = false;
+				}
+				if (lsfgRate > 0.0f) {
+					lsfgDisplayRateApplied = true;
+					frameRateHz = lsfgRate;
+					method = 3;
+					Display display = mSurfaceView.getDisplay();
+					if (display != null) {
+						Display.Mode current = display.getMode();
+						WindowManager.LayoutParams attributes = getWindow().getAttributes();
+						attributes.preferredDisplayModeId = 0;
+						attributes.preferredRefreshRate = lsfgRate;
+						for (Display.Mode mode : display.getSupportedModes()) {
+							if (mode.getPhysicalWidth() == current.getPhysicalWidth() &&
+								mode.getPhysicalHeight() == current.getPhysicalHeight() &&
+								Math.abs(mode.getRefreshRate() - lsfgRate) <= 1.0f) {
+								attributes.preferredDisplayModeId = mode.getModeId();
+								break;
+							}
+						}
+						getWindow().setAttributes(attributes);
+					}
+				}
 				if (method > 0) {
 					Log.i(TAG, "Setting desired framerate to " + frameRateHz + " Hz method=" + method);
 					switch (method) {
@@ -940,6 +975,8 @@ public class PpssppActivity extends AppCompatActivity implements SensorEventList
 						case 3:
 							if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
 								surface.setFrameRate(frameRateHz, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE, Surface.CHANGE_FRAME_RATE_ALWAYS);
+							} else {
+								surface.setFrameRate(frameRateHz, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
 							}
 							break;
 						default:
@@ -1303,6 +1340,18 @@ public class PpssppActivity extends AppCompatActivity implements SensorEventList
 		super.onResume();
 		if (m_hasNoNativeBinary) {
 			return;
+		}
+		if (BuildConfig.LSFG_GAME) {
+			try {
+				System.loadLibrary("lsfg_probe");
+				if (lsfgDLLModel == null) {
+					lsfgDLLModel = new androidx.lifecycle.ViewModelProvider(this).get(LsfgTestActivity.TestModel.class);
+					lsfgDLLModel.status.observe(this, status -> NativeApp.sendMessageFromJava("lsfg_dll_status", status));
+				}
+				lsfgDLLModel.checkDLL();
+			} catch (UnsatisfiedLinkError e) {
+				NativeApp.sendMessageFromJava("lsfg_dll_status", "Frame generation library unavailable");
+			}
 		}
 		Log.i(TAG, "onResume begin");
 
@@ -2071,6 +2120,14 @@ public class PpssppActivity extends AppCompatActivity implements SensorEventList
 			return true;
 		} else if (command.equals("immersive")) {
 			updateSystemUiVisibility();
+			return true;
+		} else if (command.equals("lsfg_select_dll")) {
+			Intent intent = new Intent(this, LsfgTestActivity.class);
+			intent.putExtra("import_only", true);
+			startActivity(intent);
+			return true;
+		} else if (command.equals("lsfg_display_rate")) {
+			applyFrameRate(mSurface, 60.0f);
 			return true;
 		} else if (command.equals("audio_mode_changed")) {
 			updateAudioFocus(this.audioManager, this.audioFocusChangeListener);

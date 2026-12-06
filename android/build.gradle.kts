@@ -119,6 +119,10 @@ android {
 
 	defaultConfig {
 		applicationId = "org.ppsspp.ppsspp"
+		manifestPlaceholders["lsfgProbeEnabled"] = "false"
+		manifestPlaceholders["lsfgEnabled"] = "false"
+		buildConfigField("boolean", "LSFG_PROBE", "false")
+		buildConfigField("boolean", "LSFG_GAME", "false")
 		// Access the git version info via the extension
 		if (gitVersionName != "unknown") {
 			println("INFO: Overriding Android Version Name, Code: $gitVersionName $gitVersionCode")
@@ -192,6 +196,17 @@ android {
 	}
 	productFlavors {
 		create("normal") {
+			val lsfgGame = project.hasProperty("lsfgGame")
+			val lsfgProbe = project.hasProperty("lsfgProbe")
+			val lsfgEnabled = lsfgProbe || lsfgGame
+			if (lsfgEnabled) {
+				applicationIdSuffix = ".fgtest"
+				minSdk = 30
+				manifestPlaceholders["lsfgEnabled"] = "true"
+				manifestPlaceholders["lsfgProbeEnabled"] = lsfgProbe.toString()
+				buildConfigField("boolean", "LSFG_PROBE", lsfgProbe.toString())
+				buildConfigField("boolean", "LSFG_GAME", lsfgGame.toString())
+			}
 			isDefault = true
 			applicationId = "org.ppsspp.ppsspp"
 			dimension = "variant"
@@ -199,15 +214,17 @@ android {
 				cmake {
 					arguments.addAll(listOf(
 						"-DANDROID=true",
-						"-DANDROID_PLATFORM=android-21",
+						"-DANDROID_PLATFORM=android-${if (lsfgEnabled) 30 else 21}",
 						"-DANDROID_TOOLCHAIN=clang",
 						"-DANDROID_CPP_FEATURES=",
-						"-DANDROID_STL=c++_shared"
+						"-DANDROID_STL=c++_shared",
+						"-DPPSSPP_LSFG_PROBE=$lsfgProbe",
+						"-DPPSSPP_LSFG_GAME=$lsfgGame"
 					))
 				}
 			}
 			ndk {
-				abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a", "x86_64"))
+				abiFilters.addAll(if (lsfgEnabled) listOf("arm64-v8a") else listOf("armeabi-v7a", "arm64-v8a", "x86_64"))
 				// debugSymbolLevel = "FULL"  // These don't actually help much in the Google Play crash report. We do still have symbols locally.
 			}
 		}

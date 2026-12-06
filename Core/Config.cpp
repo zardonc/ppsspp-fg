@@ -929,6 +929,7 @@ static constexpr const char *frameSkipNames[] = { "Off", "1", "2", "3", "4" };
 static constexpr const char *skipGPUReadbackModeNames[] = { "No", "Skip", "Copy to texture" };
 static constexpr const char *depthRasterModeNames[] = { "Auto", "Low", "Off", "Always on" };
 static constexpr const char *frameRateLimit30Names[] = { "Auto", "Always", "Off" };
+
 static constexpr const char *bloomHackNames[] = { "Off", "Safe", "Balanced", "Aggressive" };
 static constexpr const char *inflightFramesNames[] = { "No buffer", "Up to 1", "Up to 2" };
 static constexpr const char *texScalingTypeNames[] = { "xBRZ", "Hybrid", "Bicubic", "Hybrid + Bicubic" };
@@ -1054,6 +1055,11 @@ static constexpr ConfigSetting graphicsSettings[] = {
 	ConfigSetting("TexHardwareScaling", SETTING(g_Config, bTexHardwareScaling), false, CfgFlag::PER_GAME | CfgFlag::REPORT),
 	ConfigSetting("VerticalSync", SETTING(g_Config, bVSync), true, CfgFlag::PER_GAME)
 		.Label(I18NCat::GRAPHICS, "VSync"),
+#ifdef PPSSPP_LSFG_GAME
+	ConfigSetting("AndroidFrameGeneration", SETTING(g_Config, bAndroidFrameGeneration), false, CfgFlag::PER_GAME),
+	ConfigSetting("AndroidFrameGeneration120Hz", SETTING(g_Config, bAndroidFrameGeneration120Hz), true, CfgFlag::PER_GAME)
+		.Label(I18NCat::NONE, "LSFG 120 Hz (60 FPS games)"),
+#endif
 	ConfigSetting("LowLatencyPresent", SETTING(g_Config, bLowLatencyPresent), false, CfgFlag::PER_GAME)
 		.Label(I18NCat::GRAPHICS, "Low latency display"),
 	ConfigSetting("BloomHack", SETTING(g_Config, iBloomHack), 0, CfgFlag::PER_GAME | CfgFlag::REPORT)

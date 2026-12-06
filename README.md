@@ -1,3 +1,49 @@
+# PPSSPP Android Frame Generation fork
+
+This branch is an Android fork of PPSSPP with LSFG frame generation. The changes in this fork are independently developed and maintained; they are not developed, maintained, endorsed, or supported by Henrik Rydgård or the upstream PPSSPP authors. Original PPSSPP attribution and licensing remain below.
+
+Report fork-specific bugs and submit contributions to [zardonc/ppsspp-fg](https://github.com/zardonc/ppsspp-fg), rather than the upstream PPSSPP project.
+
+## Using frame generation
+
+### What you need
+
+- An Android APK built with frame generation enabled (`-PlsfgGame`).
+- **Your own copy of Lossless Scaling and a compatible `Lossless.dll` from that installation.** You must obtain and prepare these yourself. This fork does not include Lossless Scaling, its DLL, or extracted commercial shaders. Only the verified Lossless Scaling **3.2.2 FP32 shader set** is currently accepted; DLLs with a different shader set will fail validation.
+- Android 11+, ARM64, an Adreno GPU, Vulkan 1.2, and an SDR single-display setup. The device and Android system must allow the selected 60 or 120 Hz display mode.
+
+This fork uses the PPSSPP-NX LSFG integration, with source attribution recorded in [the backend notice](ext/lsfg-vk/README.ppsspp.md).
+
+### Setup
+
+1. Copy your compatible `Lossless.dll` to a location accessible to the Android system file picker.
+2. Open **Settings → Graphics** and select **Vulkan** as the graphics backend.
+3. Choose **Select Lossless.dll...**, then select the copied DLL. Import and validation run in the background.
+4. Wait until **Selected** appears beside the menu item, then return to PPSSPP and enable **Enable LSFG**.
+5. Choose the mode that matches the game's original frame rate:
+   - Stable **60 FPS** game: enable **LSFG 120 Hz (60 FPS games)** for fixed ×2 generation targeting **120 Hz**.
+   - Stable **30 FPS** game: disable **LSFG 120 Hz (60 FPS games)** for fixed ×2 generation targeting **60 Hz**. A 30 FPS game does not become 120 FPS in the 120 Hz mode; it falls back to original frames.
+6. Disable frame skipping, automatic frame skipping, and duplicate frames. Allow the app to use the matching display refresh rate in Android's system settings; power-saving restrictions may prevent it.
+7. Start or resume the game. To turn frame generation off, disable **Enable LSFG**.
+
+Until a valid DLL is selected, **Enable LSFG** and **LSFG 120 Hz** are greyed out and frame generation is blocked, including with previously saved enabled settings. Validation failures show an inline error without prompts. A failed import preserves the previous DLL but keeps LSFG blocked until a valid compatible DLL is reselected.
+
+The app requests the matching display refresh rate; Android must allow it. Unsupported display modes or unstable source rates fall back to original frames. Generated frames use a maximum compute edge of 960 pixels and can show interpolation artifacts. Existing device reports verify successful generation and presentation calls, but physical display cadence, input latency, and thermal behavior remain unmeasured.
+
+Game builds provide the DLL importer and functional error messages without LSFG debug counters, game logs, or a diagnostic launcher. Standalone development diagnostics remain available explicitly with `-PlsfgProbe`.
+
+## Building the Android fork
+
+Use JDK 21, Android SDK 37, NDK 29.0.14206865, and Python with the existing Gradle build:
+
+```powershell
+./gradlew.bat :android:assembleNormalOptimized -PlsfgGame -PANDROID_VERSION_CODE=110 -PANDROID_VERSION_NAME=arm64-lsfg-selected-1
+```
+
+Output: `android/build/outputs/apk/normal/optimized/android-normal-optimized.apk`. Builds without `-PlsfgGame` retain the ordinary PPSSPP configuration. See [Android LSFG usage and validation](docs/android-lsfg-120hz.md) for details.
+
+## Original upstream README
+
 PPSSPP - a fast and portable PSP emulator
 =========================================
 

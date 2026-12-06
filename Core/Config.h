@@ -330,6 +330,10 @@ public:
 	// vsync = true, low latency present = false: FIFO
 	bool bVSync;
 	bool bLowLatencyPresent;
+#ifdef PPSSPP_LSFG_GAME
+	bool bAndroidFrameGeneration = false;
+	bool bAndroidFrameGeneration120Hz = true;
+#endif
 
 	bool bSoftwareRendering;
 	bool bSoftwareDisableDithering;

@@ -97,6 +97,9 @@ struct JNIEnv {};
 #include "Common/GPU/Vulkan/VulkanContext.h"
 #include "Common/GPU/Vulkan/VulkanGraphicsContext.h"
 #include "android/jni/AndroidEGLGraphicsContext.h"
+#ifdef PPSSPP_LSFG_GAME
+#include "android/jni/lsfg_game.h"
+#endif
 #include "Common/StringUtils.h"
 #include "Common/TimeUtil.h"
 
@@ -310,6 +313,16 @@ static void PushCommand(std::string_view cmd, std::string_view param, int reques
 	std::lock_guard<std::mutex> guard(frameCommandLock);
 	g_frameCommands.emplace_back(cmd, param, requestId);
 }
+
+#ifdef PPSSPP_LSFG_GAME
+void AndroidLSFG_RequestDisplayRate() {
+	PushCommand("lsfg_display_rate", "");
+}
+
+void AndroidLSFG_SelectDLL() {
+	PushCommand("lsfg_select_dll", "");
+}
+#endif
 
 // Android implementation of callbacks to the Java part of the app
 void System_Toast(std::string_view text) {
@@ -1514,6 +1527,12 @@ extern "C" void JNICALL Java_org_ppsspp_ppsspp_NativeApp_sendMessageFromJava(JNI
 	static InputDeviceID nextInputDeviceID = DEVICE_ID_ANY;
 
 	// Some messages are caught by app-android. TODO: Should be all.
+#ifdef PPSSPP_LSFG_GAME
+	if (msg == "lsfg_dll_status") {
+		AndroidLSFG_SetDLLStatus(prm);
+		return;
+	}
+#endif
 	if (msg == "permission_pending") {
 		SetPermissionStatusFromJava(prm, PERMISSION_STATUS_PENDING);
 	} else if (msg == "permission_denied") {
@@ -1697,6 +1716,15 @@ extern "C" jint JNICALL Java_org_ppsspp_ppsspp_NativeApp_getDesiredBackbufferHei
 
 extern "C" jint JNICALL Java_org_ppsspp_ppsspp_NativeApp_getDisplayFramerateMode(JNIEnv *, jclass) {
 	return g_Config.iDisplayFramerateMode;
+}
+
+extern "C" jfloat JNICALL Java_org_ppsspp_ppsspp_NativeApp_getLSFGDisplayRate(JNIEnv *, jclass) {
+#ifdef PPSSPP_LSFG_GAME
+	if (g_Config.bAndroidFrameGeneration && AndroidLSFG_IsDLLValid() && g_Config.iGPUBackend == (int)GPUBackend::VULKAN) {
+		return g_Config.bAndroidFrameGeneration120Hz ? 120.0f : 60.0f;
+	}
+#endif
+	return 0.0f;
 }
 
 std::vector<std::string> System_GetCameraDeviceList() {

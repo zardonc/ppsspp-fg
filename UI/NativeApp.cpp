@@ -112,6 +112,11 @@
 #include "Core/Debugger/Breakpoints.h"
 #include "Core/FileLoaders/DiskCachingFileLoader.h"
 #include "Core/FrameTiming.h"
+#ifdef PPSSPP_LSFG_GAME
+#include "android/jni/lsfg_game.h"
+#include "Core/HW/Display.h"
+#include "Core/HLE/sceDisplay.h"
+#endif
 #include "Core/KeyMap.h"
 #include "Core/Reporting.h"
 #include "Core/RetroAchievements.h"
@@ -935,7 +940,10 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
 	// Enable basic logging for any kind of mobile device, since LogManager doesn't.
 	// The MOBILE_DEVICE/_DEBUG condition matches LogManager.cpp.
 	// TODO: Why not use stdio?
-	g_logManager.EnableOutput(LogOutput::Printf);
+	// Not on top of Stdio (the SDL build turns that on): both write each line to stderr.
+	if (!(g_logManager.GetOutputsEnabled() & LogOutput::Stdio)) {
+		g_logManager.EnableOutput(LogOutput::Printf);
+	}
 #endif
 
 	if (System_GetPropertyBool(SYSPROP_SUPPORTS_PERMISSIONS)) {
@@ -1528,6 +1536,9 @@ void NativeFrame(GraphicsContext *graphicsContext) {
 			Core_ProcessCPUQueue();
 		}
 
+#ifdef PPSSPP_LSFG_GAME
+		const uint64_t sourceBefore = DisplayGetActualFlipSequence();
+#endif
 		// All actual rendering (and also emulation) happens in this render() call.
 		renderFlags = g_screenManager->Render([]() {
 			runImDebugger(g_draw);
@@ -1546,6 +1557,38 @@ void NativeFrame(GraphicsContext *graphicsContext) {
 			g_screenManager->getUIContext()->Text()->OncePerFrame();
 		}
 		ui_draw2d.PopDrawMatrix();
+#ifdef PPSSPP_LSFG_GAME
+		const bool lsfgEnabled = g_Config.bAndroidFrameGeneration && AndroidLSFG_IsDLLValid();
+		const int displayRateRequest = lsfgEnabled && g_Config.iGPUBackend == (int)GPUBackend::VULKAN ?
+			(g_Config.bAndroidFrameGeneration120Hz ? 120 : 60) : 0;
+		static int previousDisplayRateRequest = -1;
+		if (displayRateRequest != previousDisplayRateRequest) {
+			AndroidLSFG_RequestDisplayRate();
+			previousDisplayRateRequest = displayRateRequest;
+		}
+		const uint64_t sequence = DisplayGetActualFlipSequence();
+		const char *ineligibleReason = nullptr;
+		if (GetUIState() != UISTATE_INGAME || !PSP_IsInited()) {
+			ineligibleReason = "menu-or-game-not-running";
+		} else if (sequence == sourceBefore) {
+			ineligibleReason = "no-new-game-frame";
+		} else if (__DisplayGetFrameTimingLimit() != 60) {
+			ineligibleReason = "speed-limit-not-normal";
+		} else if (SaveState::IsBusy()) {
+			ineligibleReason = "savestate-busy";
+		} else if (IsVREnabled()) {
+			ineligibleReason = "vr-enabled";
+		} else if (g_Config.iFrameSkip != 0 || g_Config.bAutoFrameSkip) {
+			ineligibleReason = "frame-skipping-enabled";
+		} else if (g_Config.bRenderDuplicateFrames || g_Config.bShaderChainRequires60FPS) {
+			ineligibleReason = "duplicate-rendering-enabled";
+		} else if (System_GetPropertyInt(SYSPROP_DISPLAY_COUNT) > 1) {
+			ineligibleReason = "multiple-displays";
+		}
+		AndroidLSFG_SetFrame({lsfgEnabled, ineligibleReason == nullptr, sequence, __DisplayGetNumVblanks(),
+			System_GetPropertyFloat(SYSPROP_DISPLAY_REFRESH_RATE), g_Config.bAndroidFrameGeneration120Hz ? 120 : 60,
+			ineligibleReason, g_Config.iDisplayFramerateMode});
+#endif
 	}
 	g_draw->EndFrame();
 

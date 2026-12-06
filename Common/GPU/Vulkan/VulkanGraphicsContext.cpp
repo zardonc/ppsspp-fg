@@ -50,6 +50,9 @@
 #include <sstream>
 
 #include "Core/Config.h"
+#ifdef PPSSPP_LSFG_GAME
+#include "android/jni/lsfg_game.h"
+#endif
 #include "Core/ConfigValues.h"
 #include "Core/System.h"
 #include "Core/FrameTiming.h"
@@ -282,6 +285,11 @@ bool VulkanGraphicsContext::InitSurface(WindowSystem winsys, void *data1, void *
 		}
 	}
 
+#ifdef PPSSPP_LSFG_GAME
+	if (!vulkan_->GetPresentation()) {
+		vulkan_->SetPresentation(AndroidLSFG_CreatePresentation(vulkan_, g_Config.internalDataDirectory.ToString()));
+	}
+#endif
 	SetGPUBackend(GPUBackend::VULKAN, vulkan_->GetPhysicalDeviceProperties().properties.deviceName);
 	bool success = draw_->CreatePresets();
 	_assert_msg_(success, "Failed to compile preset shaders");
@@ -347,7 +355,18 @@ void VulkanGraphicsContext::Resize() {
 		: VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT);
 #endif
 
-	vulkan_->InitSwapchain(presentMode);
+	if (!vulkan_->InitSwapchain(presentMode)) {
+		return;
+	}
+#ifdef PPSSPP_LSFG_GAME
+	if (VulkanPresentation *presentation = vulkan_->GetPresentation()) {
+		// LOST_BACKBUFFER stopped submission and waited for the old swapchain.
+		if (!presentation->Recreate(vulkan_)) {
+			ERROR_LOG(Log::G3D, "Failed to recreate LSFG swapchain images");
+			return;
+		}
+	}
+#endif
 	draw_->HandleEvent(Draw::Event::GOT_BACKBUFFER, vulkan_->GetBackbufferWidth(), vulkan_->GetBackbufferHeight());
 }
 
