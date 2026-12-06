@@ -960,8 +960,6 @@ public class PpssppActivity extends AppCompatActivity implements SensorEventList
 							}
 						}
 						getWindow().setAttributes(attributes);
-						Log.i(TAG, "LSFG display request=" + lsfgRate + " mode=" + attributes.preferredDisplayModeId +
-							" actual=" + display.getRefreshRate());
 					}
 				}
 				if (method > 0) {
@@ -2109,6 +2107,11 @@ public class PpssppActivity extends AppCompatActivity implements SensorEventList
 			return true;
 		} else if (command.equals("immersive")) {
 			updateSystemUiVisibility();
+			return true;
+		} else if (command.equals("lsfg_select_dll")) {
+			Intent intent = new Intent(this, LsfgTestActivity.class);
+			intent.putExtra("import_only", true);
+			startActivity(intent);
 			return true;
 		} else if (command.equals("lsfg_display_rate")) {
 			applyFrameRate(mSurface, 60.0f);

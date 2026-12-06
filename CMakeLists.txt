@@ -1,7 +1,7 @@
 # vim:noexpandtab:
 cmake_minimum_required(VERSION 3.16)
 project(PPSSPP)
-option(PPSSPP_LSFG_GAME "Build the Android ARM64 LSFG game test" OFF)
+option(PPSSPP_LSFG_GAME "Build Android ARM64 LSFG frame generation" OFF)
 if(PPSSPP_LSFG_GAME AND ANDROID)
     add_compile_definitions(PPSSPP_LSFG_GAME=1)
 endif()

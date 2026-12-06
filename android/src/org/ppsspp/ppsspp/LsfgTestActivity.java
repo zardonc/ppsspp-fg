@@ -53,12 +53,13 @@ public class LsfgTestActivity extends ComponentActivity {
 	@Override
 	public void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
+		boolean importOnly = !BuildConfig.LSFG_PROBE || getIntent().getBooleanExtra("import_only", false);
 		LinearLayout layout = new LinearLayout(this);
 		layout.setOrientation(LinearLayout.VERTICAL);
 		int padding = (int) (16 * getResources().getDisplayMetrics().density);
 		layout.setPadding(padding, padding, padding, padding);
 		TextView instructions = new TextView(this);
-		instructions.setText("ARM64 LSFG compatibility test\nThis first probe accepts the offline-verified Lossless Scaling 3.2.2 FP32 shader set. Select Lossless.dll, then run ×2 or ×3. The standalone buttons test GPU computation. Game test builds use fixed x2 in Graphics settings. Enable LSFG 120 Hz for 60 FPS games, or disable that option for 30 FPS to 60 Hz. The app requests the matching display mode. Game x3 is deferred. Run diagnostics to repeat ×2 and ×3 twice. Call success checks DLL resources, source uploads, GPU completion and output count. Image differences and jelly artifacts are recorded for visual review. Export before starting another run. After a crash, reopen and export the partial report without rerunning.");
+		instructions.setText(importOnly ? "Select your Lossless.dll. The verified shader set is required. Importing a new file keeps the previous DLL if validation fails." : "ARM64 LSFG compatibility test\nThis first probe accepts the offline-verified Lossless Scaling 3.2.2 FP32 shader set. Select Lossless.dll, then run ×2 or ×3. The standalone buttons test GPU computation. Game test builds use fixed x2 in Graphics settings. Enable LSFG 120 Hz for 60 FPS games, or disable that option for 30 FPS to 60 Hz. The app requests the matching display mode. Game x3 is deferred. Run diagnostics to repeat ×2 and ×3 twice. Call success checks DLL resources, source uploads, GPU completion and output count. Image differences and jelly artifacts are recorded for visual review. Export before starting another run. After a crash, reopen and export the partial report without rerunning.");
 		layout.addView(instructions);
 		if (Build.VERSION.SDK_INT < 30 || !java.util.Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a")) {
 			instructions.append("\nRequires Android 11+ and arm64-v8a.");
@@ -68,7 +69,7 @@ public class LsfgTestActivity extends ComponentActivity {
 		try {
 			System.loadLibrary("lsfg_probe");
 		} catch (UnsatisfiedLinkError e) {
-			instructions.append("\nThis APK does not include the ARM64 probe library.");
+			instructions.append("\nThe frame generation library is unavailable in this APK.");
 			setContentView(layout);
 			return;
 		}
@@ -89,6 +90,19 @@ public class LsfgTestActivity extends ComponentActivity {
 			intent.addCategory(Intent.CATEGORY_OPENABLE);
 			picker.launch(intent);
 		});
+		if (importOnly) {
+			TextView status = new TextView(this);
+			layout.addView(status);
+			model.status.observe(this, message -> {
+				status.setText(message);
+				select.setEnabled(!model.busy.get());
+			});
+			button(layout, "Return to PPSSPP", this::finish);
+			ScrollView scroll = new ScrollView(this);
+			scroll.addView(layout);
+			setContentView(scroll);
+			return;
+		}
 		Button twice = button(layout, "Run ×2 test (one generated frame)", () -> model.run(1));
 		Button triple = button(layout, "Run ×3 test (two generated frames)", () -> model.run(2));
 		Button suite = button(layout, "Run diagnostics (×2 and ×3, twice each)", () -> model.run(0));
@@ -130,7 +144,7 @@ public class LsfgTestActivity extends ComponentActivity {
 	@android.annotation.TargetApi(30)
 	public static class TestModel extends AndroidViewModel {
 		// One worker per test process also survives finishing and reopening the activity.
-		static final MutableLiveData<String> status = new MutableLiveData<>("Ready. Select a DLL to validate its resources.");
+		static final MutableLiveData<String> status = new MutableLiveData<>("Select Lossless.dll to import it.");
 		static final AtomicBoolean busy = new AtomicBoolean();
 		private static final ExecutorService worker = Executors.newSingleThreadExecutor();
 
@@ -175,9 +189,9 @@ public class LsfgTestActivity extends ComponentActivity {
 							out.write(buffer, 0, size);
 						}
 					}
-					String result = validateDLL(temporary.getAbsolutePath());
+					validateDLL(temporary.getAbsolutePath());
 					Files.move(temporary.toPath(), dll().toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-					return result + "\nSHA-256: " + hash(dll()) + "\nReady to run compute tests.";
+					return "Lossless.dll imported. Return to PPSSPP and turn Enable LSFG off and on to use it.";
 				} finally {
 					Files.deleteIfExists(temporary.toPath());
 				}

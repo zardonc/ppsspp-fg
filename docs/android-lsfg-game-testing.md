@@ -1,3 +1,5 @@
+> 历史文档：以下步骤仅适用于版本 107。当前分支使用固定 ×2，DLL 从图形设置菜单导入，已移除游戏调试日志；请参阅 [当前使用说明](android-lsfg-120hz.md)。
+
 # Android LSFG ×2 / ×3 游戏测试包
 
 当前游戏包：`arm64-lsfg-game-4` / 107，包名 `org.ppsspp.ppsspp.fgtest`。

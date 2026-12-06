@@ -315,6 +315,10 @@ static void PushCommand(std::string_view cmd, std::string_view param, int reques
 void AndroidLSFG_RequestDisplayRate() {
 	PushCommand("lsfg_display_rate", "");
 }
+
+void AndroidLSFG_SelectDLL() {
+	PushCommand("lsfg_select_dll", "");
+}
 #endif
 
 // Android implementation of callbacks to the Java part of the app

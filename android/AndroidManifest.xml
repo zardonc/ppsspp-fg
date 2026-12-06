@@ -104,15 +104,20 @@
             </intent-filter>
         </activity>
 		<activity android:name=".LsfgTestActivity"
+			android:label="Select Lossless.dll"
+			android:process=":lsfg"
+			android:enabled="${lsfgEnabled}"
+			android:exported="false" />
+		<activity-alias android:name=".LsfgDiagnosticLauncher"
+			android:targetActivity=".LsfgTestActivity"
 			android:label="PPSSPP Frame Gen Test"
 			android:enabled="${lsfgProbeEnabled}"
-			android:process=":lsfg"
 			android:exported="true">
 			<intent-filter>
 				<action android:name="android.intent.action.MAIN" />
 				<category android:name="android.intent.category.LAUNCHER" />
 			</intent-filter>
-		</activity>
+		</activity-alias>
         <meta-data android:name="isGame" android:value="true" />
         <activity
             android:name=".ShortcutActivity"
