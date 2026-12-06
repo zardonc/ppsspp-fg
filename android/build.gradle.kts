@@ -122,6 +122,7 @@ android {
 		manifestPlaceholders["lsfgProbeEnabled"] = "false"
 		manifestPlaceholders["lsfgEnabled"] = "false"
 		buildConfigField("boolean", "LSFG_PROBE", "false")
+		buildConfigField("boolean", "LSFG_GAME", "false")
 		// Access the git version info via the extension
 		if (gitVersionName != "unknown") {
 			println("INFO: Overriding Android Version Name, Code: $gitVersionName $gitVersionCode")
@@ -204,6 +205,7 @@ android {
 				manifestPlaceholders["lsfgEnabled"] = "true"
 				manifestPlaceholders["lsfgProbeEnabled"] = lsfgProbe.toString()
 				buildConfigField("boolean", "LSFG_PROBE", lsfgProbe.toString())
+				buildConfigField("boolean", "LSFG_GAME", lsfgGame.toString())
 			}
 			isDefault = true
 			applicationId = "org.ppsspp.ppsspp"

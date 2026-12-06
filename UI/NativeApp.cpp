@@ -1558,7 +1558,8 @@ void NativeFrame(GraphicsContext *graphicsContext) {
 		}
 		ui_draw2d.PopDrawMatrix();
 #ifdef PPSSPP_LSFG_GAME
-		const int displayRateRequest = g_Config.bAndroidFrameGeneration && g_Config.iGPUBackend == (int)GPUBackend::VULKAN ?
+		const bool lsfgEnabled = g_Config.bAndroidFrameGeneration && AndroidLSFG_IsDLLValid();
+		const int displayRateRequest = lsfgEnabled && g_Config.iGPUBackend == (int)GPUBackend::VULKAN ?
 			(g_Config.bAndroidFrameGeneration120Hz ? 120 : 60) : 0;
 		static int previousDisplayRateRequest = -1;
 		if (displayRateRequest != previousDisplayRateRequest) {
@@ -1584,7 +1585,7 @@ void NativeFrame(GraphicsContext *graphicsContext) {
 		} else if (System_GetPropertyInt(SYSPROP_DISPLAY_COUNT) > 1) {
 			ineligibleReason = "multiple-displays";
 		}
-		AndroidLSFG_SetFrame({g_Config.bAndroidFrameGeneration, ineligibleReason == nullptr, sequence, __DisplayGetNumVblanks(),
+		AndroidLSFG_SetFrame({lsfgEnabled, ineligibleReason == nullptr, sequence, __DisplayGetNumVblanks(),
 			System_GetPropertyFloat(SYSPROP_DISPLAY_REFRESH_RATE), g_Config.bAndroidFrameGeneration120Hz ? 120 : 60,
 			ineligibleReason, g_Config.iDisplayFramerateMode});
 #endif

@@ -16,8 +16,10 @@ shader 集合；APK 不包含 DLL 或提取的商用 shader。
 1. 在 **Settings → Graphics** 选择 **Vulkan**。
 2. 点击 **Select Lossless.dll...**，通过系统文件选择器导入自己的 DLL。
    导入在后台执行，限制 32 MiB，验证成功后原子替换；失败保留旧 DLL。
-3. 返回 PPSSPP，开启 **Enable LSFG**。替换 DLL 后关闭再开启此选项，
-   让运行时重新读取文件。
+3. 校验通过后菜单项显示 **Selected**。未选择、正在校验或校验失败时，
+   **Enable LSFG** 与 **LSFG 120 Hz** 置灰，游戏插帧和高刷请求也被阻止。
+   失败保留旧 DLL，但必须重新选择有效 DLL 才能恢复启用；错误显示在状态中，
+   不增加提示弹窗。返回 PPSSPP 后可开启 **Enable LSFG**。
 4. 稳定 60 FPS 游戏开启 **LSFG 120 Hz (60 FPS games)**，目标为 120 Hz；
    30 FPS 游戏关闭该选项，目标为 60 Hz。关闭跳帧和重复帧。
 5. 系统允许应用高刷，并关闭会限制刷新率的省电设置。
@@ -48,7 +50,7 @@ LSFG 开启时通过 Window 显示模式和 Surface.setFrameRate 请求匹配刷
 设置 JDK 21、Android SDK 37、NDK `29.0.14206865` 与 Python 后：
 
 ```powershell
-./gradlew.bat :android:assembleNormalOptimized -PlsfgGame -PANDROID_VERSION_CODE=109 -PANDROID_VERSION_NAME=arm64-lsfg-menu-1
+./gradlew.bat :android:assembleNormalOptimized -PlsfgGame -PANDROID_VERSION_CODE=110 -PANDROID_VERSION_NAME=arm64-lsfg-selected-1
 ```
 
 输出 `android/build/outputs/apk/normal/optimized/android-normal-optimized.apk`。

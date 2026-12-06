@@ -28,4 +28,7 @@ struct AndroidLSFGFrame {
 void AndroidLSFG_SetFrame(const AndroidLSFGFrame &frame);
 void AndroidLSFG_RequestDisplayRate();
 void AndroidLSFG_SelectDLL();
+void AndroidLSFG_SetDLLStatus(const std::string &status);
+std::string AndroidLSFG_GetDLLStatus();
+bool AndroidLSFG_IsDLLValid();
 std::unique_ptr<VulkanPresentation> AndroidLSFG_CreatePresentation(VulkanContext *vulkan, const std::string &directory);

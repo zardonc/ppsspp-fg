@@ -10,7 +10,7 @@ Requires Android 11+, ARM64, an Adreno GPU, Vulkan 1.2, and an SDR single-displa
 
 1. Select **Vulkan** in **Settings → Graphics**.
 2. Choose **Select Lossless.dll...** and import your own compatible DLL. Only the verified Lossless Scaling 3.2.2 FP32 shader set is accepted. Import runs in the background, validates the file, and preserves the previous DLL on failure. No commercial DLL or extracted shaders are bundled.
-3. Return to PPSSPP and enable **Enable LSFG**. After replacing the DLL, turn this option off and on to reload it.
+3. A verified DLL shows **Selected** beside **Select Lossless.dll...**. Until validation succeeds, **Enable LSFG** and **LSFG 120 Hz** are disabled and frame generation cannot run, including with previously saved enabled settings. Failed imports preserve the previous file but keep LSFG blocked until a valid DLL is selected. Errors appear as inline status, without prompts. Return to PPSSPP and enable **Enable LSFG**.
 4. For stable 60 FPS games, enable **LSFG 120 Hz (60 FPS games)** for fixed ×2 generation targeting 120 Hz. For 30 FPS games, disable that option to target 60 Hz. A 30 FPS game does not become 120 FPS in the 120 Hz mode; it falls back to original frames. Disable frame skipping and duplicate frames.
 
 The app requests the matching display refresh rate; Android must allow it. Unsupported display modes or unstable source rates fall back to original frames. Generated frames use a maximum compute edge of 960 pixels and can show interpolation artifacts. Existing device reports verify successful generation and presentation calls, but physical display cadence, input latency, and thermal behavior remain unmeasured.
@@ -22,7 +22,7 @@ Game builds provide the DLL importer and functional error messages without LSFG 
 Use JDK 21, Android SDK 37, NDK 29.0.14206865, and Python with the existing Gradle build:
 
 ```powershell
-./gradlew.bat :android:assembleNormalOptimized -PlsfgGame -PANDROID_VERSION_CODE=109 -PANDROID_VERSION_NAME=arm64-lsfg-menu-1
+./gradlew.bat :android:assembleNormalOptimized -PlsfgGame -PANDROID_VERSION_CODE=110 -PANDROID_VERSION_NAME=arm64-lsfg-selected-1
 ```
 
 Output: `android/build/outputs/apk/normal/optimized/android-normal-optimized.apk`. Builds without `-PlsfgGame` retain the ordinary PPSSPP configuration. See [Android LSFG usage and validation](docs/android-lsfg-120hz.md) for details.

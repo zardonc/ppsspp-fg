@@ -36,6 +36,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
@@ -50,6 +51,8 @@ public class LsfgTestActivity extends ComponentActivity {
 	private static native String runProbe(String path, String directory, int outputs);
 	private TestModel model;
 
+	public static class DiagnosticActivity extends LsfgTestActivity {}
+
 	@Override
 	public void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
@@ -59,10 +62,11 @@ public class LsfgTestActivity extends ComponentActivity {
 		int padding = (int) (16 * getResources().getDisplayMetrics().density);
 		layout.setPadding(padding, padding, padding, padding);
 		TextView instructions = new TextView(this);
-		instructions.setText(importOnly ? "Select your Lossless.dll. The verified shader set is required. Importing a new file keeps the previous DLL if validation fails." : "ARM64 LSFG compatibility test\nThis first probe accepts the offline-verified Lossless Scaling 3.2.2 FP32 shader set. Select Lossless.dll, then run ×2 or ×3. The standalone buttons test GPU computation. Game test builds use fixed x2 in Graphics settings. Enable LSFG 120 Hz for 60 FPS games, or disable that option for 30 FPS to 60 Hz. The app requests the matching display mode. Game x3 is deferred. Run diagnostics to repeat ×2 and ×3 twice. Call success checks DLL resources, source uploads, GPU completion and output count. Image differences and jelly artifacts are recorded for visual review. Export before starting another run. After a crash, reopen and export the partial report without rerunning.");
-		layout.addView(instructions);
+		instructions.setText(importOnly ? "" : "ARM64 LSFG compatibility test\nThis first probe accepts the offline-verified Lossless Scaling 3.2.2 FP32 shader set. Select Lossless.dll, then run ×2 or ×3. The standalone buttons test GPU computation. Game test builds use fixed x2 in Graphics settings. Enable LSFG 120 Hz for 60 FPS games, or disable that option for 30 FPS to 60 Hz. The app requests the matching display mode. Game x3 is deferred. Run diagnostics to repeat ×2 and ×3 twice. Call success checks DLL resources, source uploads, GPU completion and output count. Image differences and jelly artifacts are recorded for visual review. Export before starting another run. After a crash, reopen and export the partial report without rerunning.");
+		if (!importOnly) { layout.addView(instructions); }
 		if (Build.VERSION.SDK_INT < 30 || !java.util.Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a")) {
 			instructions.append("\nRequires Android 11+ and arm64-v8a.");
+			if (importOnly) { layout.addView(instructions); }
 			setContentView(layout);
 			return;
 		}
@@ -70,10 +74,12 @@ public class LsfgTestActivity extends ComponentActivity {
 			System.loadLibrary("lsfg_probe");
 		} catch (UnsatisfiedLinkError e) {
 			instructions.append("\nThe frame generation library is unavailable in this APK.");
+			if (importOnly) { layout.addView(instructions); }
 			setContentView(layout);
 			return;
 		}
 		model = new ViewModelProvider(this).get(TestModel.class);
+		model.checkDLL();
 		ActivityResultLauncher<Intent> picker = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
 			if (result.getResultCode() == RESULT_OK && result.getData() != null && result.getData().getData() != null) {
 				model.importDLL(result.getData().getData());
@@ -144,15 +150,17 @@ public class LsfgTestActivity extends ComponentActivity {
 	@android.annotation.TargetApi(30)
 	public static class TestModel extends AndroidViewModel {
 		// One worker per test process also survives finishing and reopening the activity.
-		static final MutableLiveData<String> status = new MutableLiveData<>("Select Lossless.dll to import it.");
+		static final MutableLiveData<String> status = new MutableLiveData<>("Not selected");
 		static final AtomicBoolean busy = new AtomicBoolean();
 		private static final ExecutorService worker = Executors.newSingleThreadExecutor();
+		private static String lastImportError;
 
 		public TestModel(Application application) {
 			super(application);
 		}
 
 		File dll() { return new File(getApplication().getFilesDir(), "Lossless.dll"); }
+		File importError() { return new File(getApplication().getFilesDir(), "Lossless.import-error"); }
 		File directory() { return new File(getApplication().getFilesDir(), "lsfg-results"); }
 		File report() { return new File(directory(), "report.txt"); }
 
@@ -168,8 +176,23 @@ public class LsfgTestActivity extends ComponentActivity {
 				} catch (Exception e) {
 					result = "FAILED: " + e.getMessage();
 				}
-				busy.set(false);
-				status.postValue(result);
+				String completed = result;
+				getApplication().getMainExecutor().execute(() -> {
+					busy.set(false);
+					status.setValue(completed);
+				});
+			});
+		}
+
+		void checkDLL() {
+			work("Checking Lossless.dll…", () -> {
+				if (lastImportError != null) { return "Invalid DLL: " + lastImportError; }
+				if (importError().exists()) {
+					return "Invalid DLL: " + new String(Files.readAllBytes(importError().toPath()), StandardCharsets.UTF_8);
+				}
+				if (!dll().isFile()) { return "Not selected"; }
+				validateDLL(dll().getAbsolutePath());
+				return "Selected";
 			});
 		}
 
@@ -191,7 +214,13 @@ public class LsfgTestActivity extends ComponentActivity {
 					}
 					validateDLL(temporary.getAbsolutePath());
 					Files.move(temporary.toPath(), dll().toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-					return "Lossless.dll imported. Return to PPSSPP and turn Enable LSFG off and on to use it.";
+					Files.deleteIfExists(importError().toPath());
+					lastImportError = null;
+					return "Selected";
+				} catch (Exception e) {
+					lastImportError = e.getMessage() == null ? "Import failed" : e.getMessage();
+					Files.write(importError().toPath(), lastImportError.getBytes(StandardCharsets.UTF_8));
+					throw e;
 				} finally {
 					Files.deleteIfExists(temporary.toPath());
 				}

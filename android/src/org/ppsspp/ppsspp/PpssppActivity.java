@@ -105,6 +105,7 @@ public class PpssppActivity extends AppCompatActivity implements SensorEventList
 	// The surface we hand to the native render loop thread, for both OpenGL and Vulkan.
 	private NativeSurfaceView mSurfaceView;
 	private boolean lsfgDisplayRateApplied;
+	private LsfgTestActivity.TestModel lsfgDLLModel;
 	// Which bars updateSystemUiVisibility hid. Before Android 11, the insets don't tell us: decorFitsSystemWindows(false)
 	// sets LAYOUT_STABLE, so they keep the space of hidden bars.
 	private boolean statusBarsHidden = false;
@@ -1339,6 +1340,18 @@ public class PpssppActivity extends AppCompatActivity implements SensorEventList
 		super.onResume();
 		if (m_hasNoNativeBinary) {
 			return;
+		}
+		if (BuildConfig.LSFG_GAME) {
+			try {
+				System.loadLibrary("lsfg_probe");
+				if (lsfgDLLModel == null) {
+					lsfgDLLModel = new androidx.lifecycle.ViewModelProvider(this).get(LsfgTestActivity.TestModel.class);
+					lsfgDLLModel.status.observe(this, status -> NativeApp.sendMessageFromJava("lsfg_dll_status", status));
+				}
+				lsfgDLLModel.checkDLL();
+			} catch (UnsatisfiedLinkError e) {
+				NativeApp.sendMessageFromJava("lsfg_dll_status", "Frame generation library unavailable");
+			}
 		}
 		Log.i(TAG, "onResume begin");
 

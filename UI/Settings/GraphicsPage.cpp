@@ -290,15 +290,15 @@ void BuildGraphicsSettings(SettingsPage *page) {
 	}
 
 #ifdef PPSSPP_LSFG_GAME
-	page->Choice(SettingText::Raw("Select Lossless.dll..."))
-		.EnabledFunc([] { return g_Config.iGPUBackend == (int)GPUBackend::VULKAN; })
-		.OnClick([](UI::EventParams &) { AndroidLSFG_SelectDLL(); });
+	page->Custom(SettingText::Raw("Select Lossless.dll..."), [](UI::ViewGroup *parent) {
+		auto *choice = parent->Add(new UI::ChoiceWithCallbackValueDisplay("Select Lossless.dll...", AndroidLSFG_GetDLLStatus));
+		choice->OnClick.Add([](UI::EventParams &) { AndroidLSFG_SelectDLL(); });
+		return choice;
+	});
 	page->Bool(&g_Config.bAndroidFrameGeneration, SettingText::Raw("Enable LSFG"))
-		.EnabledFunc([] { return g_Config.iGPUBackend == (int)GPUBackend::VULKAN; })
-		.Hint(SettingText::Raw("Fixed ×2 frame generation. Select Lossless.dll above. Disable frame skipping and duplicate frames."));
+		.EnabledFunc([] { return AndroidLSFG_IsDLLValid() && g_Config.iGPUBackend == (int)GPUBackend::VULKAN; });
 	page->Setting(&g_Config.bAndroidFrameGeneration120Hz)
-		.EnabledFunc([] { return g_Config.iGPUBackend == (int)GPUBackend::VULKAN && g_Config.bAndroidFrameGeneration; })
-		.Hint(SettingText::Raw("On: 60 FPS to 120 Hz. Off: 30 FPS to 60 Hz. LSFG requests the matching display mode; the system must allow it."));
+		.EnabledFunc([] { return AndroidLSFG_IsDLLValid() && g_Config.iGPUBackend == (int)GPUBackend::VULKAN && g_Config.bAndroidFrameGeneration; });
 #endif
 	// VSync, low latency display
 	// If only one mode is supported (like FIFO on iOS), no need to show the options.

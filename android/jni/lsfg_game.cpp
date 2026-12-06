@@ -21,6 +21,7 @@
 namespace {
 std::mutex frameMutex;
 AndroidLSFGFrame currentFrame;
+std::string dllStatus = "Not selected";
 
 class GamePresentation : public VulkanPresentation {
 public:
@@ -82,6 +83,7 @@ public:
 			assert(!pending_.empty());
 			frame = pending_.front();
 		}
+		frame.enabled &= AndroidLSFG_IsDLLValid();
 		VkSwapchainKHR swapchain = vulkan->GetSwapchain();
 		VkPresentInfoKHR present{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
 		present.swapchainCount = 1;
@@ -199,6 +201,21 @@ private:
 	int vblank_ = 0;
 	unsigned stableFrames_ = 0;
 };
+}
+
+void AndroidLSFG_SetDLLStatus(const std::string &status) {
+	std::lock_guard lock(frameMutex);
+	dllStatus = status;
+}
+
+std::string AndroidLSFG_GetDLLStatus() {
+	std::lock_guard lock(frameMutex);
+	return dllStatus;
+}
+
+bool AndroidLSFG_IsDLLValid() {
+	std::lock_guard lock(frameMutex);
+	return dllStatus == "Selected";
 }
 
 void AndroidLSFG_SetFrame(const AndroidLSFGFrame &frame) {
