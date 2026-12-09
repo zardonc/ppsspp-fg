@@ -1136,7 +1136,7 @@ bool FramebufferManagerCommon::BlitFramebufferDepth(VirtualFramebuffer *src, Vir
 
 	int w = std::min(src->renderWidth, dst->renderWidth);
 	int h = std::min(src->renderHeight, dst->renderHeight);
-	if (useBlit && draw_->GetBugs().Has(Draw::Bugs::RASTER_DEPTH_COPY_INEXACT)) {
+	if ((useBlit || useCopy) && draw_->GetBugs().Has(Draw::Bugs::RASTER_DEPTH_COPY_INEXACT)) {
 		useRaster = false;
 	}
 
@@ -1426,6 +1426,11 @@ void FramebufferManagerCommon::UpdateFromMemory(u32 addr, int size) {
 }
 
 void FramebufferManagerCommon::DrawPixels(VirtualFramebuffer *vfb, int dstX, int dstY, const u8 *srcPixels, GEBufferFormat srcPixelFormat, int srcStride, int width, int height, RasterChannel channel, const char *tag, bool fresh) {
+	if (channel == RASTER_DEPTH && !draw_->GetDeviceCaps().fragmentShaderDepthWriteSupported) {
+		// There's no pipeline to write depth with (ES 2.0 without EXT_frag_depth).
+		WARN_LOG_ONCE(drawPixelsDepth, Log::G3D, "Can't draw pixels to depth (%s): no fragment depth writes", tag);
+		return;
+	}
 	textureCache_->ForgetLastTexture();
 	float u0 = 0.0f, u1 = 1.0f;
 	float v0 = 0.0f, v1 = 1.0f;

@@ -160,6 +160,7 @@
 #include "UI/MiscScreens.h"
 #include "UI/MemStickScreen.h"
 #include "UI/StorageTestScreen.h"
+#include "UI/Store.h"
 #include "UI/OnScreenDisplay.h"
 #include "UI/SettingsPage.h"
 #include "UI/RemoteISOScreen.h"
@@ -956,6 +957,10 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
 
 	UI::SetDisabledActivationCallback(&ShowWhyViewDisabled);
 
+	g_emuScreenAutomation.loadNewestState = cmdLineOptions.loadNewestState.value_or(false);
+	g_emuScreenAutomation.noRecent = cmdLineOptions.noRecent.value_or(false);
+	g_emuScreenAutomation.pauseScreenAfter = cmdLineOptions.pauseScreenAfter.value_or(-1.0);
+
 	if (!boot_filename.empty() && cmdLineOptions.stateToLoad.has_value()) {
 		SaveState::Load(Path(cmdLineOptions.stateToLoad.value()), -1, &ShowMessageAfterSaveStateAction);
 	}
@@ -1000,7 +1005,12 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
 			g_screenManager->switchScreen(new MainScreen());
 			g_screenManager->push(new ColorTestScreen());
 		} else if (equals(cmdLineOptions.startScreen.value(), "gamesettings")) {
-			g_screenManager->switchScreen(new LogoScreen(AfterLogoScreen::TO_GAME_SETTINGS));
+			if (skipLogo && boot_filename.empty()) {
+				g_screenManager->switchScreen(new MainScreen());
+				g_screenManager->push(new GameSettingsScreen(Path()));
+			} else {
+				g_screenManager->switchScreen(new LogoScreen(AfterLogoScreen::TO_GAME_SETTINGS));
+			}
 		} else if (equals(cmdLineOptions.startScreen.value(), "developertools")) {
 			g_screenManager->switchScreen(new MainScreen());
 			GameSettingsScreen *settings = new GameSettingsScreen(Path());
@@ -1028,6 +1038,9 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
 		} else if (equals(cmdLineOptions.startScreen.value(), "visualmapping")) {
 			g_screenManager->switchScreen(new MainScreen());
 			g_screenManager->push(new VisualMappingScreen(Path()));
+		} else if (equals(cmdLineOptions.startScreen.value(), "store")) {
+			g_screenManager->switchScreen(new MainScreen());
+			g_screenManager->push(new StoreScreen());
 		} else {
 			WARN_LOG(Log::System, "Unknown start screen '%s'", cmdLineOptions.startScreen.value().c_str());
 			g_screenManager->switchScreen(new LogoScreen(AfterLogoScreen::DEFAULT));
@@ -1345,6 +1358,27 @@ void NativeFrame(GraphicsContext *graphicsContext) {
 	}
 
 	double startTime = time_now_d();
+
+	// --screenshot-save: one screenshot of the window's contents, then exit.
+	// With a game, the delay counts from when it's ready instead of from the first frame.
+	if (g_cmdLineOptions.screenshotFilenameSave.has_value()) {
+		static double firstFrameTime = 0.0;
+		static const bool waitForGame = !boot_filename.empty();
+		if (firstFrameTime == 0.0) {
+			firstFrameTime = startTime;
+		}
+		const double clockStart = waitForGame ? g_emuScreenAutomation.screenshotClockStart : firstFrameTime;
+		if (clockStart != 0.0 && startTime - clockStart >= g_cmdLineOptions.screenshotDelay.value_or(0.5)) {
+			const Path path(g_cmdLineOptions.screenshotFilenameSave.value());
+			g_cmdLineOptions.screenshotFilenameSave.reset();
+			ScheduleScreenshot(path, ScreenshotFormat::PNG, ScreenshotType::Output, -1, [path](ScreenshotResult result) {
+				if (result != ScreenshotResult::Success) {
+					ERROR_LOG(Log::System, "Failed to save screenshot to '%s'", path.c_str());
+				}
+				System_ExitApp();
+			});
+		}
+	}
 
 	ProcessWheelRelease(NKCODE_EXT_MOUSEWHEEL_UP, startTime, false);
 	ProcessWheelRelease(NKCODE_EXT_MOUSEWHEEL_DOWN, startTime, false);

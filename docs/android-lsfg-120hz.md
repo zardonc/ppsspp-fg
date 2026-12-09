@@ -50,7 +50,7 @@ LSFG 开启时通过 Window 显示模式和 Surface.setFrameRate 请求匹配刷
 设置 JDK 21、Android SDK 37、NDK `29.0.14206865` 与 Python 后：
 
 ```powershell
-./gradlew.bat :android:assembleNormalOptimized -PlsfgGame -PANDROID_VERSION_CODE=110 -PANDROID_VERSION_NAME=arm64-lsfg-selected-1
+./gradlew.bat :android:assembleNormalOptimized -PlsfgGame -PANDROID_VERSION_CODE=112 '-PANDROID_VERSION_NAME=2.0.0-lsfg'
 ```
 
 输出 `android/build/outputs/apk/normal/optimized/android-normal-optimized.apk`。
