@@ -1,0 +1,57 @@
+name: Android LSFG compatibility
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master, 'sync/**']
+    paths: ['Tools/lsfg/**', 'android/**', 'ext/lsfg-vk/**', 'Common/GPU/Vulkan/**', 'Core/**', 'UI/**', '*gradle*', 'gradle/**', 'CMakeLists.txt', '.gitmodules', '.github/workflows/lsfg.yml']
+  pull_request:
+    branches: [master]
+    paths: ['Tools/lsfg/**', 'android/**', 'ext/lsfg-vk/**', 'Common/GPU/Vulkan/**', 'Core/**', 'UI/**', '*gradle*', 'gradle/**', 'CMakeLists.txt', '.gitmodules', '.github/workflows/lsfg.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [default, game, probe]
+        include:
+          - mode: default
+            property: ''
+          - mode: game
+            property: lsfgGame
+          - mode: probe
+            property: lsfgProbe
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: recursive
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Check LSFG integration and failure handling
+        if: matrix.mode == 'game'
+        run: |
+          python3 Tools/lsfg/sync_upstream.py --check
+          python3 Tools/lsfg/test_sync_upstream.py
+          python3 Tools/lsfg/test_check_report.py
+          python3 Tools/lsfg/test_menu_state.py --java-home "$JAVA_HOME"
+      - name: Build Android configuration
+        env:
+          LSFG_PROPERTY: ${{ matrix.property }}
+        run: |
+          args=()
+          if [ -n "$LSFG_PROPERTY" ]; then args+=("-P$LSFG_PROPERTY"); fi
+          ./gradlew :android:assembleNormalOptimized "${args[@]}" --console=plain
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-lsfg-${{ matrix.mode }}
+          path: android/build/outputs/apk/normal/optimized/*.apk
+          if-no-files-found: error

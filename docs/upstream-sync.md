@@ -1,0 +1,87 @@
+# Updating this Android LSFG fork
+
+The 2.0 baseline is the official `hrydgard/ppsspp` tag `v2.0`, commit
+`30ac244e064748164c2ea4a135a597761aa1ab63`. Keep upstream history by merging
+release tags; do not replace the fork's tree with an upstream archive.
+
+## Prepare an update
+
+Python 3 and Git are required. Start from a clean checkout of the current fork.
+
+```powershell
+python Tools/lsfg/sync_upstream.py v2.0.1
+python Tools/lsfg/sync_upstream.py v2.0.1 --merge
+```
+
+Replace `v2.0.1` with the released upstream tag you want. The first command
+fetches only that official tag and shows the change size. It updates submodules,
+but does not merge or switch branches. The second creates `sync/upstream-v2.0.1`,
+updates submodules, and prepares an uncommitted merge. Existing tags are never
+force-replaced. Conflicts and failed checks return a nonzero exit code and leave
+the branch and merge available for inspection. Resolve conflicts, then run
+`git submodule update --init --recursive` again.
+
+Neither command commits, pushes, creates a PR, nor publishes a Release. After
+validation, commit the merge and any adaptations on the sync branch. Publishing
+requires explicit push approval under this repository's agent instructions.
+
+## Check the LSFG integration
+
+```powershell
+python Tools/lsfg/sync_upstream.py --check
+python Tools/lsfg/test_sync_upstream.py
+python Tools/lsfg/test_check_report.py
+python Tools/lsfg/test_menu_state.py --java-home "C:/path/to/jdk-21"
+```
+
+The source guards check the presenter installation, frame metadata and
+acquire/present calls, timeline semaphores and swapchain usage, menu/DLL
+validation, JNI/display-rate commands, and Android build wiring. Removed or
+renamed hooks stop the update for review. Legitimate upstream refactors may
+require adapting both the integration and its guards. The tests cover dirty
+trees, invalid tags, previews, branch creation, already merged tags and conflicts.
+
+These checks detect missing source integration; they do not prove Vulkan
+synchronization, interpolation quality or physical display timing.
+
+The `Android LSFG compatibility` GitHub Actions workflow runs these checks and
+builds default, game and probe APKs for relevant pushes to `master` or `sync/**`
+and pull requests to `master`. It can also be run manually. Its artifacts use
+the development signing key; publication still uses the existing release key.
+
+## Build and accept the update
+
+Use JDK 21, SDK 37 and the NDK version declared in `android/build.gradle.kts`.
+Build both configurations, then the diagnostic configuration if needed:
+
+```powershell
+./gradlew.bat :android:assembleNormalOptimized -PlsfgGame
+./gradlew.bat :android:assembleNormalOptimized
+./gradlew.bat :android:assembleNormalOptimized -PlsfgProbe
+```
+
+LSFG is opt-in and ARM64-only. A default build must keep the importer and
+diagnostic launcher disabled. A game build enables the importer, disables the
+diagnostic launcher, and compiles `liblsfg_probe.so` for DLL validation.
+Do not distribute the optimized development APK as a signed Release.
+
+For publication, build `:android:assembleNormalRelease -PlsfgGame`, supply the
+existing external `RELEASE_STORE_*` and `RELEASE_KEY_*` Gradle properties, and set
+`ANDROID_VERSION_NAME` and an increasing `ANDROID_VERSION_CODE`. Passwords can
+be supplied with `ORG_GRADLE_PROJECT_RELEASE_STORE_PASSWORD` and
+`ORG_GRADLE_PROJECT_RELEASE_KEY_PASSWORD` environment variables. Keep the
+package `org.ppsspp.ppsspp.fgtest` and existing release certificate so users can
+upgrade in place. Verify signature, non-debuggable manifest, ARM64 ABI, 16 KiB
+alignment, importer/launcher state, and absence of commercial DLL/shader assets.
+
+Build and run the native C++ tests and `python test.py -g --graphics=software`
+as described in [building](building.md). For rendering changes, also run
+[frametests](frametest.md); document baseline failures instead of changing
+expected results to hide them.
+
+On an Adreno Android device, follow [fixed x2 acceptance](android-lsfg-120hz.md):
+verify disabled mode; valid, missing and rejected DLLs; stable 30→60 and 60→120;
+pause/resume, rotation, background recovery, display changes and savestate load.
+Check actual refresh rate and generated images. Install with `adb install -r -d`
+and confirm the installed version. A source guard or successful APK build does
+not replace this device acceptance.

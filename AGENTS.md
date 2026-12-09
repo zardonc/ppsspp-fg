@@ -37,6 +37,7 @@ for it:
 | [docs/cpu-equivalence.md](docs/cpu-equivalence.md) | Making the CPU cores agree bit for bit on every host: the `CPUEquivalence` fuzzer, what it found, and the differences still open (several waiting on a hardware test) |
 | [docs/dnas-patches.md](docs/dnas-patches.md) | Game patches installed on a real PSP (Killzone: Liberation's DLC): installing one over PSPLink, and the Fuse-ID-keyed PGD and type 3 PRX that `sceKernelLoadModuleDNAS` decrypts |
 | [docs/kernel-hle-review.md](docs/kernel-hle-review.md) | Findings from a review pass over `Core/HLE/sceKernel*.cpp`, and what was verified clean |
+| [docs/gpu-driver-bugs.md](docs/gpu-driver-bugs.md) | The GPU driver bug flags set with no driver or hardware cutoff, checking whether a newer GPU still needs one (`--ignore-gpu-bugs`), the test devices, and known driver problems we chose not to work around |
 | [docs/shader-compilation.md](docs/shader-compilation.md) | Shader/pipeline compile stutter: where the time goes on MoltenVK (Metal's MSL compile, not glslang), the caches involved, how game-specific shaders are, and how to measure a cold start |
 | [docs/metal-backend.md](docs/metal-backend.md) | The Metal backend: shader translation, the render manager (recording, replay, pass merging), programmable blending, how it was tested against Vulkan, and what isn't done |
 | [docs/lag-sync.md](docs/lag-sync.md) | How lag sync ("Force real clock sync") paces emulation every millisecond and falls back to bursting, and how to benchmark it on a platform (speed near the host's limit, CPU cost, sleep lateness) |
@@ -92,6 +93,12 @@ for it:
 8. **Update submodules when you start working.** Run `git submodule update --init --recursive`
    before anything else, and again after switching or rebasing branches, so that builds and tests
    use the submodule commits the branch records.
+9. **Pin every dependency.** CI container images go by digest, GitHub Actions and fetched sources
+   by commit or tag, and tools and packages by exact version. Something published only as
+   `:latest` changes under us (the Switch 2 libretro image did, on 2026-12-07, and broke the
+   build). Move a pin on purpose, after a build against the new version. System libraries on Linux
+   (SDL3 and the like) are fine unpinned. Where a pin would do more harm than good (a published
+   image that should get security updates, say), leave it unpinned with a comment saying why.
 
 ## Core Safety Checks
 
