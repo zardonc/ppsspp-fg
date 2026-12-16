@@ -117,6 +117,8 @@ private:
 	UI::Event OnDevMenu;
 	bool bootPending_ = true;
 	bool bootIsReset_ = false;
+	// The boot waited for iCloud to download the game (iOS).
+	bool waitedForCloudDownload_ = false;
 	Path gamePath_;
 	Path mountIso_;
 	std::optional<bool> umdAutoboot_;
@@ -172,6 +174,7 @@ private:
 	double ignoreCharsUntil_ = 0.0;
 
 	UI::Button *cardboardDisableButton_ = nullptr;
+	UI::View *playHereView_ = nullptr;  // "Play on this screen", while the game is on another output.
 
 	std::string extraAssertInfoStr_;
 

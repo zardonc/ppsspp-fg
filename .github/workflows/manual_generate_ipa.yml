@@ -2,6 +2,9 @@ name: Manual Generate iOS IPA/DEB
 on:
   workflow_dispatch: {}
 
+permissions:
+  contents: read
+
 jobs:
   ios:
     name: Generate IPA & DEB

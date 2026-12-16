@@ -15,6 +15,9 @@ on:
         - VRDebug
         - LegacyOptimized
 
+permissions:
+  contents: read
+
 jobs:
 
   apk:
@@ -44,7 +47,7 @@ jobs:
         uses: actions/setup-java@v6.3.0
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
           cache: 'gradle'
         
       #- name: Setup SDK # gradlew will install SDK automatically, thus this step not needed
@@ -55,10 +58,10 @@ jobs:
       #  with:
       #    ndk-version: r21e
 
-      - name: Test androidGitVersion
+      - name: Check Android Gradle configuration
         run: |
           echo "count=${{steps.valid-tags.outputs.count}}"
-          gradle --quiet androidGitVersion
+          ./gradlew --quiet :android:help
       
       - name: Assemble APK
         run: ./gradlew assemble${{ github.event.inputs.buildVariant }} --stacktrace

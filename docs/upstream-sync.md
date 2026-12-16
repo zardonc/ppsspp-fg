@@ -1,7 +1,8 @@
 # Updating this Android LSFG fork
 
-The 2.0 baseline is the official `hrydgard/ppsspp` tag `v2.0`, commit
-`30ac244e064748164c2ea4a135a597761aa1ab63`. Keep upstream history by merging
+The current baseline is the official `hrydgard/ppsspp` tag `v2.0.1`, commit
+`267700baf996270cbc17dc8df31d6f817f6a25b2`. The fork's delivery branch is
+`main`. Keep upstream history by merging
 release tags; do not replace the fork's tree with an upstream archive.
 
 ## Prepare an update
@@ -45,9 +46,29 @@ These checks detect missing source integration; they do not prove Vulkan
 synchronization, interpolation quality or physical display timing.
 
 The `Android LSFG compatibility` GitHub Actions workflow runs these checks and
-builds default, game and probe APKs for relevant pushes to `master` or `sync/**`
-and pull requests to `master`. It can also be run manually. Its artifacts use
-the development signing key; publication still uses the existing release key.
+builds default, game and probe APKs for relevant pushes to `main`, `master` or
+`sync/**`, fork release tags (`v*.*-lsfg`), and pull requests to `main` or
+`master`. It can also be run manually. Its artifacts use the development
+signing key; publication still uses the existing release key.
+
+## Fork CI and publication scope
+
+The shared build and AppImage workflows also run on `main`. Compile, test and
+artifact upload steps remain enabled. Inherited Release upload steps in
+`build.yml`, `appimage.yml` and `tarball.yml` run only in `hrydgard/ppsspp`;
+they cannot add unrelated desktop assets or overwrite this fork's release notes.
+Source tarballs remain available as Actions artifacts. All workflows use
+`contents: read` by default.
+
+The Docker registry publishing job is also restricted to `hrydgard/ppsspp`.
+Its `packages: write` permission is limited to that job, which is skipped in
+this fork. The manual Android workflow uses JDK 21 and the repository's Gradle
+wrapper, without the removed `androidGitVersion` plugin task.
+
+Publish this fork's signed Android APK, checksum and build metadata separately
+after validation, using an LSFG tag on `main` and the existing external signing
+key. Push and Release publication need the user's authorization. These jobs
+never push code or publish assets to the upstream repository.
 
 ## Build and accept the update
 

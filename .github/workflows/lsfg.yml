@@ -3,10 +3,11 @@ name: Android LSFG compatibility
 on:
   workflow_dispatch:
   push:
-    branches: [master, 'sync/**']
+    branches: [main, master, 'sync/**']
+    tags: ['v*.*-lsfg']
     paths: ['Tools/lsfg/**', 'android/**', 'ext/lsfg-vk/**', 'Common/GPU/Vulkan/**', 'Core/**', 'UI/**', '*gradle*', 'gradle/**', 'CMakeLists.txt', '.gitmodules', '.github/workflows/lsfg.yml']
   pull_request:
-    branches: [master]
+    branches: [main, master]
     paths: ['Tools/lsfg/**', 'android/**', 'ext/lsfg-vk/**', 'Common/GPU/Vulkan/**', 'Core/**', 'UI/**', '*gradle*', 'gradle/**', 'CMakeLists.txt', '.gitmodules', '.github/workflows/lsfg.yml']
 
 permissions:

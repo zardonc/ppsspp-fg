@@ -3,6 +3,7 @@ on:
   push:
     branches:
     - master
+    - main
     # For testing.
     #- test_arch
     tags:
@@ -15,11 +16,15 @@ on:
   pull_request:
     branches:
     - master
+    - main
     paths-ignore:
     - '*.{txt,md}'
     - 'Tools/**'
     - '.{editorconfig,gitattributes,gitignore}'
     - 'appveyor.yml'
+
+permissions:
+  contents: read
 
 env:
   SDL_AUDIODRIVER: "dummy" #"disk"
@@ -210,7 +215,7 @@ jobs:
           ccache -s -v
 
       - name: Save ccache for ${{ matrix.id }}
-        if: github.ref == 'refs/heads/master'
+        if: (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')
         uses: actions/cache/save@v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
@@ -256,7 +261,7 @@ jobs:
 
       - name: Upload release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
-        if: github.ref_type == 'tag'
+        if: github.repository == 'hrydgard/ppsspp' && (github.ref_type == 'tag')
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           files: |

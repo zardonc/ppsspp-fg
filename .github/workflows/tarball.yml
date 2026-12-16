@@ -9,6 +9,9 @@ on:
     tags:
       - "v*.*"
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -36,7 +39,15 @@ jobs:
         tar cJf $TARBALL $PKGNAME
         echo "tarball=$TARBALL" >> $GITHUB_OUTPUT
 
+    - name: Upload archive artifact
+      uses: actions/upload-artifact@v7
+      with:
+        name: source-tarball
+        path: ${{ steps.archive.outputs.tarball }}
+        if-no-files-found: error
+
     - name: Upload tarball
+      if: github.repository == 'hrydgard/ppsspp'
       uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
       with:
         files: ${{ steps.archive.outputs.tarball }}

@@ -7,8 +7,15 @@ on:
     tags:
       - "v*.*"
 
+permissions:
+  contents: read
+
 jobs:
   build:
+    if: github.repository == 'hrydgard/ppsspp'
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-latest
 
     steps:

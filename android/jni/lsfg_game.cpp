@@ -64,7 +64,8 @@ public:
 		return count != 0;
 	}
 	VkResult AcquireNextImage(VulkanContext *vulkan, VkSemaphore semaphore, uint32_t *index) override {
-		return vkAcquireNextImageKHR(vulkan->GetDevice(), vulkan->GetSwapchain(), UINT64_MAX, semaphore, VK_NULL_HANDLE, index);
+		// Match the standard presenter timeout so a stuck compositor can skip the frame.
+		return vkAcquireNextImageKHR(vulkan->GetDevice(), vulkan->GetSwapchain(), 2000000000ULL, semaphore, VK_NULL_HANDLE, index);
 	}
 	void BeginPresent() override {
 		std::scoped_lock lock(frameMutex, pendingMutex_);
