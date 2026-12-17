@@ -387,32 +387,32 @@ jobs:
           args: ./b.sh --armhf --unittest PPSSPPHeadless PPSSPPUnitTest
           id: armhf
 
-        - os: macos-latest
+        - os: macos-26-intel
           extra: test
           cc: clang
           cxx: clang++
           args: ./b.sh --headless --unittest --no-png
           id: macos
-        - os: macos-latest
+        - os: macos-26-intel
           extra: libretro_mac
           cc: clang
           cxx: clang++
           args: ./b.sh --libretro
           id: macos-libretro
-        - os: macos-latest
+        - os: macos-26-intel
           extra: ios
           cc: clang
           cxx: clang++
           args: ./b-ios.sh
           id: ios
-        - os: macos-latest
+        - os: macos-26-intel
           extra: tvos
           cc: clang
           cxx: clang++
           args: ./b-tvos.sh
           id: tvos
         # One job for both, since only five macOS jobs run at once and the rest wait in line.
-        - os: macos-latest
+        - os: macos-26-intel
           extra: libretro_ios_tvos
           cc: clang
           cxx: clang++

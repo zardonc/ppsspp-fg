@@ -65,6 +65,11 @@ Its `packages: write` permission is limited to that job, which is skipped in
 this fork. The manual Android workflow uses JDK 21 and the repository's Gradle
 wrapper, without the removed `androidGitVersion` plugin task.
 
+Apple builds use the standard `macos-26-intel` runner. The `macos-latest`
+ARM64 pool cancelled jobs before checkout after repeated capacity failures.
+The Intel host still cross-compiles the iOS and tvOS ARM64 targets; Android
+and Linux ARM64 build and test coverage remains enabled.
+
 Publish this fork's signed Android APK, checksum and build metadata separately
 after validation, using an LSFG tag on `main` and the existing external signing
 key. Push and Release publication need the user's authorization. These jobs
