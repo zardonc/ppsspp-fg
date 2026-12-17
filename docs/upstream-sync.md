@@ -70,6 +70,11 @@ ARM64 pool cancelled jobs before checkout after repeated capacity failures.
 The Intel host still cross-compiles the iOS and tvOS ARM64 targets; Android
 and Linux ARM64 build and test coverage remains enabled.
 
+To validate a published source tag with the current CI configuration, run
+`gh workflow run build.yml --ref main -f sourceRef=v2.0.1-lsfg`.
+Every build and test job checks out that source reference. With no input,
+the workflow checks out the triggering commit as usual.
+
 Publish this fork's signed Android APK, checksum and build metadata separately
 after validation, using an LSFG tag on `main` and the existing external signing
 key. Push and Release publication need the user's authorization. These jobs
