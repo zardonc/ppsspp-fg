@@ -479,8 +479,12 @@ jobs:
 
     - name: Install iOS dependencies
       if: matrix.id == 'ios'
+      timeout-minutes: 20
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: '1'
+        HOMEBREW_NO_INSTALL_UPGRADE: '1'
       run: |
-        brew install ldid dpkg pillow
+        brew install ldid dpkg
         # Check Xcode version
         xcodebuild -version
 
@@ -500,8 +504,8 @@ jobs:
 
     - name: Setup ccache
       uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
-      # Disable ccache on macos for now, it's become buggy for some reason.
-      if: matrix.id != 'macos'
+      # Homebrew builds ccache and its dependencies from source on Intel macOS.
+      if: runner.os != 'macOS'
       with:
         key: ${{ matrix.id }}
         # Only master saves. The Actions cache holds 10 GB, and PR runs filled it with caches

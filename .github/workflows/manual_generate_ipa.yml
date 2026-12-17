@@ -34,8 +34,12 @@ jobs:
           echo "GIT_VERSION=$(git describe --always)" >> $GITHUB_ENV
 
       - name: Install iOS dependencies
+        timeout-minutes: 20
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_UPGRADE: '1'
         run: |
-          brew install ldid dpkg pillow
+          brew install ldid dpkg
           # Check Xcode version
           xcodebuild -version
           # List available Xcode versions
@@ -51,24 +55,11 @@ jobs:
           mkdir -p build-ios/PPSSPP.app
           echo ${GIT_VERSION#v} > build-ios/PPSSPP.app/Version.txt
 
-      - name: Setup ccache
-        uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
-        with:
-          key: ios
-          create-symlink: true
-
       - name: Execute build
         env:
           CC: clang
           CXX: clang++
-          USE_CCACHE: 1
-        run: |
-          export PATH="/usr/lib/ccache:/usr/local/opt/ccache/libexec:$PATH"
-          export CCACHE_SLOPPINESS=pch_defines,clang_index_store,ivfsoverlay,include_file_ctime,include_file_mtime,modules,system_headers,time_macros
-          export CCACHE_FILECLONE=true
-          export CCACHE_DEPEND=true
-          export CCACHE_COMPILERCHECK=content
-          ./b-ios.sh
+        run: ./b-ios.sh
       
       - name: Prepare artifacts
         run: |

@@ -68,7 +68,11 @@ wrapper, without the removed `androidGitVersion` plugin task.
 Apple builds use the standard `macos-26-intel` runner. The `macos-latest`
 ARM64 pool cancelled jobs before checkout after repeated capacity failures.
 The Intel host still cross-compiles the iOS and tvOS ARM64 targets; Android
-and Linux ARM64 build and test coverage remains enabled.
+and Linux ARM64 build and test coverage remains enabled. Apple jobs skip
+ccache installation, and iOS installs only the packaging tools it uses
+(`ldid` and `dpkg`), with dependency installation limited to 20 minutes.
+Homebrew no longer supplies new Intel bottles, so installing unused Pillow
+would build its large dependency tree from source.
 
 To validate a published source tag with the current CI configuration, run
 `gh workflow run build.yml --ref main -f sourceRef=v2.0.1-lsfg`.
