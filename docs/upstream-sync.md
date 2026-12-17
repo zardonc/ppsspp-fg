@@ -70,7 +70,9 @@ ARM64 pool cancelled jobs before checkout after repeated capacity failures.
 The Intel host still cross-compiles the iOS and tvOS ARM64 targets; Android
 and Linux ARM64 build and test coverage remains enabled. Apple jobs skip
 ccache installation, and iOS installs only the packaging tools it uses
-(`ldid` and `dpkg`), with dependency installation limited to 20 minutes.
+(`ldid` and `dpkg`), with dependency installation limited to 45 minutes.
+The required packaging dependencies also compile from source on Intel macOS;
+the former 20-minute limit interrupted their installation before iOS compilation.
 Homebrew no longer supplies new Intel bottles, so installing unused Pillow
 would build its large dependency tree from source.
 
