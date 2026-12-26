@@ -1,7 +1,7 @@
 # Updating this Android LSFG fork
 
-The current baseline is the official `hrydgard/ppsspp` tag `v2.0.1`, commit
-`267700baf996270cbc17dc8df31d6f817f6a25b2`. The fork's delivery branch is
+The current baseline is the official `hrydgard/ppsspp` tag `v2.0.2`, commit
+`facf1f401c5fe1cf56c66463352c80ec1f2f7419`. The fork's delivery branch is
 `main`. Keep upstream history by merging
 release tags; do not replace the fork's tree with an upstream archive.
 
@@ -10,13 +10,13 @@ release tags; do not replace the fork's tree with an upstream archive.
 Python 3 and Git are required. Start from a clean checkout of the current fork.
 
 ```powershell
-python Tools/lsfg/sync_upstream.py v2.0.1
-python Tools/lsfg/sync_upstream.py v2.0.1 --merge
+python Tools/lsfg/sync_upstream.py v2.0.2
+python Tools/lsfg/sync_upstream.py v2.0.2 --merge
 ```
 
-Replace `v2.0.1` with the released upstream tag you want. The first command
+Replace `v2.0.2` with the released upstream tag you want. The first command
 fetches only that official tag and shows the change size. It updates submodules,
-but does not merge or switch branches. The second creates `sync/upstream-v2.0.1`,
+but does not merge or switch branches. The second creates `sync/upstream-v2.0.2`,
 updates submodules, and prepares an uncommitted merge. Existing tags are never
 force-replaced. Conflicts and failed checks return a nonzero exit code and leave
 the branch and merge available for inspection. Resolve conflicts, then run
@@ -77,7 +77,7 @@ Homebrew no longer supplies new Intel bottles, so installing unused Pillow
 would build its large dependency tree from source.
 
 To validate a published source tag with the current CI configuration, run
-`gh workflow run build.yml --ref main -f sourceRef=v2.0.1-lsfg`.
+`gh workflow run build.yml --ref main -f sourceRef=v2.0.2-lsfg`.
 Every build and test job checks out that source reference. With no input,
 the workflow checks out the triggering commit as usual.
 

@@ -48,6 +48,10 @@ public:
 		images_.resize(count);
 		if (vkGetSwapchainImagesKHR(vulkan->GetDevice(), vulkan->GetSwapchain(), &count, images_.data()) != VK_SUCCESS) return false;
 		images_.resize(count);
+		for (VkImage image : images_) {
+			// Android can return null images for a swapchain that was replaced or failed to present.
+			if (image == VK_NULL_HANDLE) return false;
+		}
 		const auto &properties = vulkan->GetPhysicalDeviceProperties().properties;
 		const auto &features = vulkan->GetDeviceFeatures().enabled;
 		compatible_ = properties.vendorID == 0x5143 && vulkan->InstanceApiVersion() >= VK_API_VERSION_1_2 &&

@@ -68,6 +68,7 @@
 #include "Common/GPU/Vulkan/VulkanGraphicsContext.h"
 #include "Common/Data/Text/Parsers.h"
 #include "Common/StringUtils.h"
+#include "Common/TimeUtil.h"
 #include "GPU/Vulkan/VulkanUtil.h"
 
 #ifdef _DEBUG
@@ -356,8 +357,16 @@ void VulkanGraphicsContext::Resize() {
 #endif
 
 	if (!vulkan_->InitSwapchain(presentMode)) {
+#ifdef PPSSPP_LSFG_GAME
+		if (vulkan_->GetPresentation()) {
+			return;
+		}
+#endif
+		swapchainRetryTime_ = time_now_d() + 0.5;
+		draw_->HandleEvent(Draw::Event::GOT_BACKBUFFER, vulkan_->GetBackbufferWidth(), vulkan_->GetBackbufferHeight());
 		return;
 	}
+	swapchainRetryTime_ = 0.0;
 #ifdef PPSSPP_LSFG_GAME
 	if (VulkanPresentation *presentation = vulkan_->GetPresentation()) {
 		// LOST_BACKBUFFER stopped submission and waited for the old swapchain.
@@ -377,6 +386,8 @@ void VulkanGraphicsContext::Poll() {
 	} else if (vulkan_->IsSwapchainInited() && windowRestored_) {
 		Resize();
 		windowRestored_ = false;
+	} else if (vulkan_->IsSwapchainInited() && swapchainRetryTime_ != 0.0 && time_now_d() >= swapchainRetryTime_) {
+		Resize();
 	}
 }
 
